@@ -95,8 +95,9 @@ def file_actions(files: List[str], project=None) -> List[Action]:
     out: List[Action] = []
     root = Path(project.root) if project is not None else None
     for f in files:
+        f = f.replace("\\\\", "\\")  # repr() in the error message doubles Windows backslashes
         m = _MEI_RE.search(f)
-        rel = m.group(1).replace("\\", "/") if m else None
+        rel = re.sub(r"/+", "/", m.group(1).replace("\\", "/")).strip("/") if m else None
         if rel is None:
             raw = f.replace("\\", "/")
             if not PurePosixPath(raw).is_absolute() and not re.match(r"^[A-Za-z]:/", raw):

@@ -62,6 +62,8 @@ def analyze_output(text: str) -> Dict[str, List[str]]:
         for m in rx.finditer(text):
             val = m.group(1) if m.groups() else m.group(0)
             val = val.strip()
+            if kind == "file":
+                val = val.replace("\\\\", "\\")  # repr() doubles Windows backslashes
             if val and val not in found[kind]:
                 found[kind].append(val)
     return found

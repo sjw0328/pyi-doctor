@@ -305,3 +305,15 @@ def test_mcp_parse_error_and_check(tmp_path, monkeypatch):
 def test_mcp_tool_schemas(tool):
     t = next(x for x in mcp.TOOLS if x["name"] == tool)
     assert t["inputSchema"]["type"] == "object" and t["description"]
+
+
+def test_file_actions_windows_repr_path(make_project, tmp_path):
+    (tmp_path / "stuff").mkdir()
+    (tmp_path / "stuff" / "greet.txt").write_text("1")
+    raw = "C:\\\\Users\\\\me\\\\Temp\\\\App\\\\_internal\\\\stuff\\\\greet.txt"  # as printed by repr()
+    acts = file_actions([raw], make_project())
+    assert acts[0].auto and acts[0].value == "stuff/greet.txt=stuff"
+    from pyi_doctor.smoke import analyze_output
+
+    out = analyze_output(f"FileNotFoundError: [Errno 2] No such file or directory: '{raw}'")
+    assert out["file"] == ["C:\\Users\\me\\Temp\\App\\_internal\\stuff\\greet.txt"]
