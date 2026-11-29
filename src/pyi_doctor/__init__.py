@@ -16,9 +16,13 @@ Without writing any settings (entry script, name, icon, console mode are guessed
     print(project.detected)            # what was guessed
     for c in check(project):           # quick pre-build checks
         print(c.status, c.message, c.fix)
+
+Let the start test fix missing hidden imports / data files::
+
+    report, fixes = build_with_fixes(project, rounds=4)
 """
 
-__version__ = "1.9.0"
+__version__ = "2.0.0"
 
 from .config import Project  # noqa: E402
 from .errors import BuildError, ConfigError, CrossBuildUnsupported, PyiDoctorError, ToolNotFoundError  # noqa: E402
@@ -35,6 +39,10 @@ __all__ = [
     "collect_licenses",
     "check",
     "detect",
+    "inspect_bundle",
+    "compare_builds",
+    "build_with_fixes",
+    "actions_for",
     "PyiDoctorError",
     "ConfigError",
     "BuildError",
@@ -97,6 +105,37 @@ def detect(folder=".", *, entry=None):
     from .autodetect import detect as _impl
 
     return _impl(folder, entry=entry)
+
+
+def inspect_bundle(exe):
+    """What a PyInstaller exe bundles (modules, binaries, data, sizes), read without running it."""
+    from .bundle import inspect
+
+    return inspect(exe)
+
+
+def compare_builds(old, new):
+    """Differences between two builds (size, risk score, modules, binaries); a dict."""
+    from .bundle import compare
+
+    return compare(old, new)
+
+
+def build_with_fixes(project, **kwargs):
+    """Build; add missing hidden imports / data files found by the start test and rebuild.
+
+    Returns ``(report, applied_actions)``. See :func:`pyi_doctor.fix.build_with_fixes`.
+    """
+    from .fix import build_with_fixes as _impl
+
+    return _impl(project, **kwargs)
+
+
+def actions_for(report, project=None):
+    """Structured next steps for a build report (``Action(kind, text, key, value, auto)``)."""
+    from .actions import actions_for as _impl
+
+    return _impl(report, project)
 
 
 def collect_licenses(work_dir=None):

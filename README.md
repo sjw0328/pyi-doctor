@@ -9,12 +9,14 @@
 
 **Your PyInstaller exe works on your PC, then Windows Defender calls it a trojan on someone else's. pyi-doctor checks why.**
 
-In one call it builds a portable exe and a setup wizard, test-starts the build outside your Python environment, scores common antivirus false-positive risk factors, and lists the third-party licenses you are redistributing.
+In one call it builds a portable exe and a setup wizard, test-starts the build outside your Python environment, scores common antivirus false-positive risk factors, and lists the third-party licenses you are redistributing. When the start test finds a missing module or data file, `--fix` adds it and rebuilds. AI coding agents can use it through compact JSON or as an MCP server.
 
 ```bash
 pip install pyi-doctor
 pyi-doctor build main.py        # no config needed: entry, name, icon, window/console mode are guessed
+pyi-doctor build --fix --write  # add missing hidden_imports / add_data found by the start test, rebuild, save
 pyi-doctor diagnose MyApp.exe
+pyi-doctor inspect MyApp.exe    # what the exe bundles, read without running it
 ```
 
 ```python
@@ -44,7 +46,9 @@ dist/release/
 | Portable build | PyInstaller **onedir** build (default) with `--noupx`, a Windows version resource and your icon. Optional **onefile** build. |
 | Installer | Writes an Inno Setup script (fixed AppId for upgrades, per-user install by default, modern wizard, Start menu / optional desktop shortcut, uninstaller, English + Korean and other languages) and compiles it. When Inno Setup is not installed on Windows, the pinned Inno Setup release is downloaded into the cache first (see Requirements). |
 | Smoke test | Copies each build to a temp folder and starts it with Python's environment variables and folders removed from the environment. Reports missing modules, data files and DLL errors with hints (e.g. "add 'x' to hidden_imports"). |
-| Antivirus diagnosis | Reads the PE file (pure Python) and scores commonly cited risk factors: UPX sections, onefile, missing version resource, no signature, prebuilt bootloader, default icon. On Windows it can also scan with the local Microsoft Defender CLI (no remediation). |
+| Fix loop | `--fix`: an installed module reported missing goes to `hidden_imports`, a missing bundled file found in the project folder goes to `add_data`, then it rebuilds (up to 4 builds). `--write` saves the additions to `pyproject.toml`. |
+| Antivirus diagnosis | Reads the PE file (pure Python) and scores commonly cited risk factors: UPX sections, onefile, missing version resource, no signature, prebuilt bootloader, writable+executable sections, bundled modules that are also common in malicious tools (keyboard hooks, browser cookie access, screen capture), default icon. On Windows it can also scan with the local Microsoft Defender CLI (no remediation). |
+| Bundle inspection | Reads the archive inside any PyInstaller exe (Windows, Linux or macOS build) without running it: Python version, entry scripts, bundled modules, binaries, data files, largest parts. `compare` shows what changed between two builds. |
 | Licenses + SBOM | Maps bundled modules (from PyInstaller's TOC files) to installed distributions and writes `THIRD_PARTY_LICENSES.txt` (also placed next to the exe and inside the installer) and a CycloneDX SBOM. |
 | Release folder | Collects the files, writes `SHA256SUMS.txt`, a report and false-positive submission notes. Optional upload to a GitHub release through the GitHub CLI (`gh`). |
 
@@ -86,7 +90,7 @@ pyi-doctor init --write          # keep the guesses + a new fixed app_id in pypr
 
 Typos in settings get a suggestion: `unknown setting 'hiden_imports' (did you mean 'hidden_imports'?)`.
 
-## For AI coding agents: short output
+## For AI coding agents
 
 With `--brief` the commands print only what needs action, one line each, and `--json` becomes compact (`diagnose` keeps score, level and factor keys; `check` keeps problems and warnings). Brief mode turns on automatically when an AI coding agent is detected (`AI_AGENT`, `CLAUDECODE`, `CURSOR_AGENT`, `CODEX_SANDBOX`, `GEMINI_CLI`, `AIDER_MODEL`); `PYI_DOCTOR_BRIEF=1` / `0` or `--brief` / `--no-brief` override it.
 
@@ -99,14 +103,34 @@ release: /work/demo/dist/release (4 files)
 next: add 'requests' to hidden_imports (or check that the package is installed in the build environment)
 ```
 
-On the example above the build output went from 2,155 to 703 characters. `pyi-doctor quickref` prints a 10-line usage summary so an agent does not need to read this README; the same text is in [llms.txt](llms.txt).
+On the example above the build output went from 2,155 to 703 characters.
+
+`build --json` prints the result as one JSON object. Each next step is an action with a stable `kind`, the setting `key` and the `value` to apply, so an agent does not have to parse sentences:
+
+```json
+{"ok":false,"steps":[{"name":"smoke","status":"failed","message":"onedir: failed"}],
+ "actions":[{"kind":"add_hidden_import","text":"add 'pefile' to hidden_imports ...","key":"hidden_imports","value":"pefile","auto":true}],
+ "release":"/work/demo/dist/release","report":"/work/demo/dist/release/report.json"}
+```
+
+`auto: true` marks the changes that `build --fix` applies by itself. A module that is not installed in the build environment gets `install_package` with the pip name instead (for example `cv2` -> `opencv-python`). `pyi-doctor explain KEY` prints the meaning of any factor, action or check key; `pyi-doctor explain exit-codes` lists the exit codes (0 ok, 1 failed, 2 bad arguments). With `--json`, errors are printed as `{"ok": false, "error": "..."}`.
+
+### MCP server
+
+`pyi-doctor mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin/stdout (no extra dependency). Tools: `check`, `build` (with `fix`, `write`, `target`, `onefile`), `diagnose`, `inspect`, `compare`, `smoke`, `explain`. They return the same compact JSON as `--brief --json`.
+
+```json
+{"mcpServers": {"pyi-doctor": {"command": "pyi-doctor", "args": ["mcp"]}}}
+```
+
+For Claude Code: `claude mcp add pyi-doctor -- pyi-doctor mcp`. Relative paths are resolved against the server's working folder; build logs go to stderr. `pyi-doctor quickref` prints a short usage summary so an agent does not need to read this README; the same text is in [llms.txt](llms.txt).
 
 Measured with `examples/hello` (Linux x86_64, Python 3.13, PyInstaller 6.22.3, onedir + onefile; command output only, the agent's own thinking time is not included; tokens estimated at about 4 characters per token):
 
 | Agent workflow | Time | Text the agent reads |
 |---|---|---|
-| `quickref` + `check` + `build` (brief) | 0.5 s + 14.4 s | 1,311 characters (~330 tokens) |
-| README + `check` + `build` (full output) | same | 21,721 characters (~5,400 tokens) |
+| `quickref` + `check` + `build` (brief) | 13.6 s | 1,854 characters (~460 tokens) |
+| README + `check` + `build` (full output) | same | 29,271 characters (~7,300 tokens) |
 
 A first build of a one-file script with no settings (`pyi-doctor build`, onedir only) took 5.9 s. Each fix-and-rebuild round adds one more build. Times depend on the machine and the size of the app.
 
@@ -147,6 +171,34 @@ Scope. The build stops before writing files, with a list of reasons, when any of
 Checked on Linux with Python 3.13 (the end-to-end test also passes on 3.12): stdlib (ssl, sqlite3, ctypes), requests, PyYAML (C extension), click, rich, tqdm, colorama, charset-normalizer (mypyc), Pillow, pydantic 2 (Rust extension), psutil, orjson and pywin32 built and ran under Wine 9 in onedir and onefile mode; numpy built, but could not be run under Wine 9. Other packages are untested. Results on real Windows can differ, so start the exe on Windows before distributing it.
 
 Settings: `requirements` (defaults to `[project].dependencies`), `-r FILE`, `--python-version X.Y.Z` (must match the build Python's X.Y). `pyinstaller_args` and PNG icons are not supported by the cross build.
+
+## Inspect and compare builds
+
+```bash
+pyi-doctor inspect dist/portable/MyApp        # onedir folder or exe; also onefile exe files
+pyi-doctor compare old/MyApp.exe new/MyApp.exe
+```
+
+```
+dist/portable/xb/xb.exe
+  layout: onedir, Python 3.13 (python313.dll), total 18.3 MB in 29 file(s)
+  entry scripts: main
+  modules: 199 (85 top-level), binaries: 17, data files: 11
+  largest:
+    python313.dll                               5.9 MB  (1 files)
+    libcrypto-3.dll                             5.7 MB  (1 files)
+  modules also common in malicious tools (scanners may weigh them):
+    pynput: keyboard/mouse hooks
+```
+
+`inspect` reads the CArchive appended to the exe and the module list of its PYZ archive with the standard library only; nothing is executed or imported, so it also works on a Windows exe from Linux or macOS. For onefile builds sizes are uncompressed. It lists large packages that are often bundled by accident (Qt, NumPy, pandas, Tcl/Tk, ...) so they can go to `excludes` if the app does not use them. `compare` reports size and risk score changes and the modules, binaries and risk factors added or removed, which helps to spot a dependency update that pulled in something new before a release.
+
+```python
+from pyi_doctor import inspect_bundle, compare_builds
+
+b = inspect_bundle("dist/onefile/MyApp.exe")    # Bundle(python, modules, binaries, datas, largest, sensitive, ...)
+diff = compare_builds("v1/MyApp.exe", "v2/MyApp.exe")
+```
 
 ## Configuration
 
@@ -213,11 +265,17 @@ A small tkinter window with two tabs. **Build**: *Open project folder...* (or `p
 pyi-doctor build                        # full pipeline (pyproject.toml, or guessed settings)
 pyi-doctor build main.py --icon app.ico --publisher "Me" --open
 pyi-doctor check                        # quick checks before building
-pyi-doctor quickref                     # 10-line usage summary (for AI agents)
+pyi-doctor quickref                     # short usage summary (for AI agents)
 pyi-doctor build --onefile --no-defender
 pyi-doctor build --github-release v1.0.0 --github-repo me/myapp
 pyi-doctor build --target win -r requirements.txt   # Windows exe from Linux/macOS (experimental)
+pyi-doctor build --fix --write          # add missing hidden imports / data files, rebuild, save them
+pyi-doctor build --json                 # result + structured actions as JSON
 pyi-doctor diagnose dist/portable/MyApp/MyApp.exe   # score any exe
+pyi-doctor inspect dist/portable/MyApp  # bundled modules, binaries, sizes
+pyi-doctor compare old.exe new.exe      # what changed between two builds
+pyi-doctor explain stock_bootloader     # meaning of a factor, action or check key
+pyi-doctor mcp                          # MCP server for AI agents
 pyi-doctor diagnose MyApp.exe --no-icon             # also count the default-icon factor
 pyi-doctor smoke dist/portable/MyApp/MyApp.exe -- --version
 pyi-doctor iss                          # write the Inno Setup script only
@@ -240,13 +298,21 @@ iscc = ensure_iscc()                                 # path to ISCC.exe (install
 packages, mode = collect_licenses(project.work_path / "onedir")
 ```
 
+```python
+from pyi_doctor import build_with_fixes, actions_for, inspect_bundle, compare_builds
+
+report, fixes = build_with_fixes(project, rounds=4)  # fixes: [Action(kind, text, key, value, auto)]
+for a in actions_for(report, project):
+    print(a.kind, a.key, a.value, a.text)
+```
+
 `check(project)` returns the quick checks (`name`, `status`, `message`, `fix`); `detect(folder)` returns the guessed settings without building.
 
 `build_all(project, onefile=..., installer=..., smoke_test=..., diagnose=..., defender=..., licenses=..., sbom_file=..., github_tag=..., target="win")` runs everything and returns a `Report` with `.ok`, `.steps`, `.to_markdown()` and `.to_json()`.
 
 ## About the antivirus score
 
-The score adds fixed weights for factors that are commonly reported to affect heuristic detection of PyInstaller executables (UPX 30, onefile 20, no version resource 15, unsigned 15, prebuilt bootloader 10, default icon 5). It is meant for comparing your own builds. It does not predict the verdict of Microsoft Defender or any other product, and a low score does not mean a file will not be flagged.
+The score adds fixed weights for factors that are commonly reported to affect heuristic detection of PyInstaller executables (UPX 30, onefile 20, no version resource 15, unsigned 15, prebuilt bootloader 10, writable+executable section 10, modules also common in malicious tools 10, default icon 5). The module factor lists modules such as `pynput`, `keyboard`, `browser_cookie3`, `win32crypt` and `mss`; legitimate apps use them too, and the factor only says that a scanner may weigh them. It is meant for comparing your own builds. It does not predict the verdict of Microsoft Defender or any other product, and a low score does not mean a file will not be flagged.
 
 pyi-doctor does not obfuscate, encrypt or otherwise hide code from scanners. It applies ordinary distribution practices (version information, no packer, onedir layout, signing advice) and helps you prepare a false-positive report. Code signing with a certificate from a trusted authority is generally the most effective measure and is outside the scope of this tool.
 
@@ -264,7 +330,7 @@ pyi-doctor does not obfuscate, encrypt or otherwise hide code from scanners. It 
 | release folder (zip + checksums) | 1.5 s |
 | **total** | **19.7 s** |
 
-Test suite: 212 tests (including 2 real PyInstaller builds, 2 cross builds and an Inno Setup download on Windows) on Linux; CI runs the unit tests on Python 3.9–3.14 on Linux and Windows, and the cross build on Linux with a start test on Windows. Windows-specific paths (version resource, Inno Setup compilation, Defender scan, error-dialog detection in the smoke test) run in the Windows CI jobs.
+Test suite: 244 tests (including 3 real PyInstaller builds, 2 cross builds and an Inno Setup download on Windows) on Linux; CI runs the unit tests on Python 3.9–3.14 on Linux and Windows, and the cross build on Linux with a start test on Windows. Windows-specific paths (version resource, Inno Setup compilation, Defender scan, error-dialog detection in the smoke test) run in the Windows CI jobs.
 
 ## Known limitations
 
@@ -273,6 +339,8 @@ Test suite: 212 tests (including 2 real PyInstaller builds, 2 cross builds and a
 - The bootloader check compares the exe's code section (`.text`) with stock PyInstaller Windows bootloaders found on this machine: the installed PyInstaller (on Windows) and the `win_amd64` wheels cached by `--target win`. An exe made with a PyInstaller version that is not present is reported as `unknown` and not scored.
 - License notices come from package metadata, which can be missing or wrong; packages loaded dynamically may be missed. Review the generated file.
 - Guessed settings and the quick checks are heuristics based on file names and imports; they can be wrong or miss problems.
+- `--fix` only adds `hidden_imports` (modules installed in the build environment) and `add_data` (files found in the project folder) based on error messages from the start test; it does not edit code. A file opened relative to the working folder is reported but not fixed automatically. Review the added settings.
+- `inspect` reads archives of PyInstaller 4.x-6.x; other layouts are reported as not readable. The list of modules also common in malicious tools is short and fixed; its absence says nothing about how a scanner will judge the file.
 - Only PyInstaller is supported (no Nuitka / cx_Freeze). No code signing and no auto-update.
 - The Windows cross build (`--target win`) is experimental: it covers only the scope listed above, is not checked against every PyInstaller hook, and does not start the exe. Downloads from python.org and PyPI are not signature-checked beyond HTTPS.
 

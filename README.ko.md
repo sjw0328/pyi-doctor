@@ -12,10 +12,12 @@
 ```bash
 pip install pyi-doctor
 pyi-doctor build main.py        # 설정 없이 바로: 진입 스크립트·이름·아이콘·창/콘솔 여부를 추정
+pyi-doctor build --fix --write  # 실행 테스트에서 빠진 hidden_imports / add_data를 채워 다시 빌드하고 저장
 pyi-doctor diagnose MyApp.exe
+pyi-doctor inspect MyApp.exe    # exe에 무엇이 들어 있는지 실행하지 않고 확인
 ```
 
-**PyInstaller 앱을 한 번의 호출로 포터블 exe와 설치 마법사로 빌드하고, 다른 PC에서 실행되는지·백신 오탐 위험 요인이 있는지·어떤 서드파티 라이선스를 포함하는지 확인하는 파이썬 라이브러리입니다.**
+**PyInstaller 앱을 한 번의 호출로 포터블 exe와 설치 마법사로 빌드하고, 다른 PC에서 실행되는지·백신 오탐 위험 요인이 있는지·어떤 서드파티 라이선스를 포함하는지 확인하는 파이썬 라이브러리입니다.** 실행 테스트에서 빠진 모듈·데이터 파일이 나오면 `--fix`가 채워 넣고 다시 빌드합니다. AI 코딩 에이전트는 압축 JSON이나 MCP 서버로 쓸 수 있습니다.
 
 briefcase·pyship 같은 도구는 "배포" 자체에 초점을 둡니다. pyi-doctor는 PyInstaller로 배포한 뒤 자주 생기는 문제, 즉 "내 PC에서만 된다", "Windows Defender가 트로이목마라고 한다", "어떤 라이선스를 재배포하고 있는지 모른다"에 초점을 둡니다.
 
@@ -40,7 +42,9 @@ print(report.ok)
 | 포터블 빌드 | PyInstaller **onedir** 빌드(기본). `--noupx`, Windows 버전 정보, 아이콘 적용. **onefile** 빌드 선택 가능 |
 | 설치 프로그램 | Inno Setup 스크립트 생성(업그레이드용 고정 AppId, 기본 사용자별 설치, 시작 메뉴·선택형 바탕화면 바로가기, 제거 프로그램, 한/영 등 다국어) 후 컴파일. 윈도우에 Inno Setup이 없으면 고정 버전을 캐시에 먼저 내려받음(요구 사항 참고) |
 | 스모크 테스트 | 빌드 결과를 임시 폴더로 복사하고 파이썬 관련 환경 변수·경로를 뺀 상태로 실행. 누락 모듈·데이터 파일·DLL 오류를 찾아 힌트 제시 |
-| 백신 오탐 진단 | PE 파일을 순수 파이썬으로 읽어 흔히 거론되는 위험 요인(UPX, onefile, 버전 정보 없음, 서명 없음, 기본 부트로더, 기본 아이콘)을 점수화. Windows에서는 로컬 Microsoft Defender 명령줄 검사(치료 없이) 가능 |
+| 자동 수정 | `--fix`: 빠졌다고 나온 모듈이 빌드 환경에 설치돼 있으면 `hidden_imports`에, 빠진 번들 파일이 프로젝트 폴더에 있으면 `add_data`에 넣고 다시 빌드(최대 4번). `--write`는 추가한 값을 `pyproject.toml`에 저장 |
+| 백신 오탐 진단 | PE 파일을 순수 파이썬으로 읽어 흔히 거론되는 위험 요인(UPX, onefile, 버전 정보 없음, 서명 없음, 기본 부트로더, 쓰기+실행 섹션, 악성 도구에도 흔한 모듈(키보드 후킹, 브라우저 쿠키 접근, 화면 캡처), 기본 아이콘)을 점수화. Windows에서는 로컬 Microsoft Defender 명령줄 검사(치료 없이) 가능 |
+| 번들 확인 | 어떤 OS에서 만든 PyInstaller exe든 실행하지 않고 안의 아카이브를 읽어 Python 버전, 진입 스크립트, 포함된 모듈·바이너리·데이터 파일, 큰 항목을 보여 줌. `compare`는 두 빌드의 차이를 보여 줌 |
 | 라이선스·SBOM | PyInstaller TOC 파일에서 포함된 모듈을 찾아 설치된 패키지와 연결하고 `THIRD_PARTY_LICENSES.txt`(exe 옆과 설치 프로그램에도 포함)와 CycloneDX SBOM 작성 |
 | 릴리스 정리 | 파일 수집, `SHA256SUMS.txt`, 리포트, 오탐 신고 문안 작성. 선택 시 GitHub CLI(`gh`)로 GitHub Release에 업로드 |
 
@@ -76,7 +80,7 @@ pyi-doctor init --write          # 추정값 + 새 고정 app_id를 pyproject.to
 
 설정 이름 오타에는 제안이 붙습니다: `unknown setting 'hiden_imports' (did you mean 'hidden_imports'?)`.
 
-## AI 코딩 에이전트용: 짧은 출력
+## AI 코딩 에이전트용
 
 `--brief`를 주면 조치가 필요한 내용만 한 줄씩 출력하고, `--json`도 압축됩니다(`diagnose`는 점수·등급·요인 키만, `check`는 문제·경고만). AI 코딩 에이전트 환경(`AI_AGENT`, `CLAUDECODE`, `CURSOR_AGENT`, `CODEX_SANDBOX`, `GEMINI_CLI`, `AIDER_MODEL`)이 감지되면 자동으로 켜지고, `PYI_DOCTOR_BRIEF=1` / `0` 또는 `--brief` / `--no-brief`로 바꿀 수 있습니다.
 
@@ -89,16 +93,53 @@ release: /work/demo/dist/release (4 files)
 next: add 'requests' to hidden_imports (or check that the package is installed in the build environment)
 ```
 
-위 예시에서 빌드 출력이 2,155자에서 703자로 줄었습니다. `pyi-doctor quickref`는 10줄짜리 사용법 요약을 출력하므로 에이전트가 이 README를 읽지 않아도 됩니다. 같은 내용이 [llms.txt](llms.txt)에 있습니다.
+위 예시에서 빌드 출력이 2,155자에서 703자로 줄었습니다.
+
+`build --json`은 결과를 JSON 하나로 출력합니다. 다음 할 일은 고정된 `kind`, 바꿀 설정 `key`, 넣을 `value`를 가진 action으로 나오므로 에이전트가 문장을 해석할 필요가 없습니다.
+
+```json
+{"ok":false,"steps":[{"name":"smoke","status":"failed","message":"onedir: failed"}],
+ "actions":[{"kind":"add_hidden_import","text":"add 'pefile' to hidden_imports ...","key":"hidden_imports","value":"pefile","auto":true}],
+ "release":"/work/demo/dist/release","report":"/work/demo/dist/release/report.json"}
+```
+
+`auto: true`는 `build --fix`가 스스로 적용하는 변경입니다. 빌드 환경에 설치되지 않은 모듈은 pip 이름과 함께 `install_package`로 나옵니다(예: `cv2` -> `opencv-python`). `pyi-doctor explain KEY`는 요인·action·점검 키의 뜻을, `pyi-doctor explain exit-codes`는 종료 코드(0 성공, 1 실패, 2 잘못된 인자)를 출력합니다. `--json`일 때 오류는 `{"ok": false, "error": "..."}`로 나옵니다.
+
+### MCP 서버
+
+`pyi-doctor mcp`는 표준 입출력으로 [Model Context Protocol](https://modelcontextprotocol.io) 서버를 띄웁니다(추가 의존성 없음). 도구: `check`, `build`(`fix`, `write`, `target`, `onefile`), `diagnose`, `inspect`, `compare`, `smoke`, `explain`. `--brief --json`과 같은 압축 JSON을 돌려줍니다.
+
+```json
+{"mcpServers": {"pyi-doctor": {"command": "pyi-doctor", "args": ["mcp"]}}}
+```
+
+Claude Code: `claude mcp add pyi-doctor -- pyi-doctor mcp`. 상대 경로는 서버의 작업 폴더 기준이고 빌드 로그는 stderr로 나갑니다. `pyi-doctor quickref`는 짧은 사용법 요약을 출력하므로 에이전트가 이 README를 읽지 않아도 됩니다. 같은 내용이 [llms.txt](llms.txt)에 있습니다.
 
 `examples/hello` 기준 측정값입니다(리눅스 x86_64, Python 3.13, PyInstaller 6.22.3, onedir + onefile. 명령 실행 시간만이며 에이전트 자체의 생각 시간은 빠져 있고, 토큰은 약 4글자당 1토큰으로 추정).
 
 | 에이전트 작업 흐름 | 시간 | 에이전트가 읽는 글 |
 |---|---|---|
-| `quickref` + `check` + `build` (짧은 출력) | 0.5초 + 14.4초 | 1,311자 (약 330토큰) |
-| README + `check` + `build` (전체 출력) | 같음 | 21,721자 (약 5,400토큰) |
+| `quickref` + `check` + `build` (짧은 출력) | 13.6초 | 1,854자 (약 460토큰) |
+| README + `check` + `build` (전체 출력) | 같음 | 29,271자 (약 7,300토큰) |
 
 설정 없는 단일 스크립트의 첫 빌드(`pyi-doctor build`, onedir만)는 5.9초였습니다. 고치고 다시 빌드할 때마다 빌드 한 번이 더해집니다. 시간은 컴퓨터와 앱 크기에 따라 다릅니다.
+
+## 빌드 내용 확인·비교
+
+```bash
+pyi-doctor inspect dist/portable/MyApp        # onedir 폴더나 exe, onefile exe도 가능
+pyi-doctor compare old/MyApp.exe new/MyApp.exe
+```
+
+`inspect`는 exe 뒤에 붙은 CArchive와 PYZ의 모듈 목록을 표준 라이브러리만으로 읽습니다. 아무것도 실행하거나 import하지 않으므로 리눅스·맥에서 윈도우 exe도 확인할 수 있습니다. onefile 빌드의 크기는 압축 전 크기입니다. 실수로 들어가는 경우가 많은 큰 패키지(Qt, NumPy, pandas, Tcl/Tk 등)를 따로 보여 주므로, 앱이 쓰지 않으면 `excludes`에 넣을 수 있습니다. `compare`는 크기·위험 점수 변화와 추가·제거된 모듈·바이너리·위험 요인을 보여 주어, 의존성 업데이트로 새로 들어온 것을 릴리스 전에 찾는 데 쓸 수 있습니다.
+
+```python
+from pyi_doctor import inspect_bundle, compare_builds, build_with_fixes
+
+b = inspect_bundle("dist/onefile/MyApp.exe")
+diff = compare_builds("v1/MyApp.exe", "v2/MyApp.exe")
+report, fixes = build_with_fixes(project, rounds=4)
+```
 
 ## 리눅스·맥에서 윈도우 exe 빌드 (실험 기능)
 
@@ -159,10 +200,16 @@ tkinter로 만든 창이며 탭이 두 개입니다. **Build** 탭에서는 *Ope
 pyi-doctor build                        # 전체 실행 (pyproject.toml 또는 추정 설정)
 pyi-doctor build main.py --icon app.ico --publisher "Me" --open
 pyi-doctor check                        # 빌드 전 빠른 점검
-pyi-doctor quickref                     # 10줄 사용법 요약 (AI 에이전트용)
+pyi-doctor quickref                     # 짧은 사용법 요약 (AI 에이전트용)
 pyi-doctor build --onefile --no-defender
 pyi-doctor build --target win -r requirements.txt   # 리눅스·맥에서 윈도우 exe (실험 기능)
+pyi-doctor build --fix --write          # 빠진 hidden import·데이터 파일 채워 다시 빌드 후 저장
+pyi-doctor build --json                 # 결과 + 구조화된 action을 JSON으로
 pyi-doctor diagnose MyApp.exe           # 아무 exe나 점수화
+pyi-doctor inspect dist/portable/MyApp  # 포함된 모듈·바이너리·크기
+pyi-doctor compare old.exe new.exe      # 두 빌드 비교
+pyi-doctor explain stock_bootloader     # 요인·action·점검 키 설명
+pyi-doctor mcp                          # AI 에이전트용 MCP 서버
 pyi-doctor diagnose MyApp.exe --no-icon # 기본 아이콘 항목까지 포함
 pyi-doctor smoke MyApp.exe -- --version
 pyi-doctor iss                          # Inno Setup 스크립트만 생성
@@ -172,7 +219,7 @@ pyi-doctor gui                          # 데스크톱 창 열기
 
 ## 백신 점수에 대해
 
-점수는 PyInstaller 실행 파일의 휴리스틱 탐지에 영향을 준다고 흔히 알려진 요인에 고정 가중치(UPX 30, onefile 20, 버전 정보 없음 15, 서명 없음 15, 기본 부트로더 10, 기본 아이콘 5)를 더한 값입니다. 자신의 빌드끼리 비교하는 용도이며, Microsoft Defender나 다른 제품의 판정을 예측하지 않습니다. 점수가 낮아도 탐지될 수 있습니다.
+점수는 PyInstaller 실행 파일의 휴리스틱 탐지에 영향을 준다고 흔히 알려진 요인에 고정 가중치(UPX 30, onefile 20, 버전 정보 없음 15, 서명 없음 15, 기본 부트로더 10, 쓰기+실행 섹션 10, 악성 도구에도 흔한 모듈 10, 기본 아이콘 5)를 더한 값입니다. 모듈 요인은 `pynput`, `keyboard`, `browser_cookie3`, `win32crypt`, `mss` 같은 모듈을 보며, 정상 앱도 쓰는 모듈이고 검사기가 고려할 수 있다는 뜻일 뿐입니다. 자신의 빌드끼리 비교하는 용도이며, Microsoft Defender나 다른 제품의 판정을 예측하지 않습니다. 점수가 낮아도 탐지될 수 있습니다.
 
 pyi-doctor는 코드를 난독화·암호화하거나 검사를 피하도록 숨기지 않습니다. 버전 정보, 패커 미사용, onedir 구성, 서명 안내 같은 일반적인 배포 관행을 적용하고 오탐 신고 준비를 돕습니다. 신뢰할 수 있는 인증 기관의 코드 서명이 일반적으로 가장 효과적인 방법이며, 이는 이 도구의 범위 밖입니다.
 
@@ -180,7 +227,7 @@ pyi-doctor는 코드를 난독화·암호화하거나 검사를 피하도록 숨
 
 `examples/hello`, Linux x86_64, Python 3.13, PyInstaller 6.22.3 기준(설치 프로그램 단계는 Windows 전용이라 제외): onedir 4.5초, onefile 12.2초, 라이선스·SBOM 0.8초, 스모크 테스트 0.6초, 진단 0.1초 미만, 릴리스 정리 1.5초, **합계 19.7초**.
 
-테스트: 212개(실제 PyInstaller 빌드 2개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), CI는 Linux·Windows에서 Python 3.9~3.14로 유닛 테스트를, Linux에서 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
+테스트: 244개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), CI는 Linux·Windows에서 Python 3.9~3.14로 유닛 테스트를, Linux에서 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
 
 ## 알려진 한계
 
@@ -188,6 +235,8 @@ pyi-doctor는 코드를 난독화·암호화하거나 검사를 피하도록 숨
 - 스모크 테스트는 휴리스틱입니다. 파이썬 환경은 빼지만 깨끗한 PC(설치된 DLL, Visual C++ 런타임, 글꼴 등)를 재현하지는 않습니다. 계속 실행 중인 GUI 앱은 "시작됨"으로 봅니다. 창 모드 앱이 오류로 멈추면 PyInstaller 오류 창이 뜨는데, Windows에서 창 제목으로 이를 찾으며 모든 경우를 잡지 못할 수 있습니다.
 - 부트로더 확인은 exe의 코드 섹션(`.text`)을 이 PC에 있는 PyInstaller 기본 윈도우 부트로더(설치된 PyInstaller(윈도우), `--target win`이 캐시한 `win_amd64` wheel)와 비교합니다. 이 PC에 없는 PyInstaller 버전으로 만든 exe는 `unknown`으로 표시되고 점수에 넣지 않습니다.
 - 라이선스 고지는 패키지 메타데이터에서 만들며 메타데이터가 없거나 틀릴 수 있고, 동적으로 불러오는 패키지는 빠질 수 있습니다. 생성된 파일을 검토해야 합니다.
+- `--fix`는 실행 테스트의 오류 메시지를 보고 `hidden_imports`(빌드 환경에 설치된 모듈)와 `add_data`(프로젝트 폴더에 있는 파일)만 추가하며 코드는 고치지 않습니다. 작업 폴더 기준으로 여는 파일은 알려 주기만 합니다. 추가된 설정을 검토해야 합니다.
+- `inspect`는 PyInstaller 4.x~6.x 아카이브를 읽으며 다른 형식은 읽을 수 없다고 표시합니다. 악성 도구에도 흔한 모듈 목록은 짧은 고정 목록이며, 목록에 없다고 검사기 판정이 달라진다는 뜻은 아닙니다.
 - PyInstaller만 지원합니다(Nuitka·cx_Freeze 미지원). 코드 서명·자동 업데이트 기능은 없습니다.
 - 윈도우 크로스 빌드(`--target win`)는 실험 기능입니다. 위 범위만 다루고, 모든 PyInstaller hook을 확인한 것이 아니며, exe를 실행해 보지 않습니다. python.org·PyPI 다운로드는 HTTPS 외 서명 검증을 하지 않습니다.
 

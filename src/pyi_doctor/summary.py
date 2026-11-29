@@ -24,56 +24,14 @@ def _size(path: Path) -> str:
 
 
 def next_steps(report: Report, project=None) -> List[str]:
-    """Things to do after this build, most important first (no duplicates)."""
-    tips: List[str] = []
+    """Things to do after this build, most important first (no duplicates).
 
-    def add(t: str) -> None:
-        if t and t not in tips:
-            tips.append(t)
+    Text of :func:`pyi_doctor.actions.actions_for`, which also gives the
+    setting and value for each change.
+    """
+    from .actions import actions_for
 
-    port = report.step("portable")
-    if port and port.status == "failed":
-        for r in port.data.get("reasons") or []:
-            add(f"cross build: {r}")
-        add("run 'pyi-doctor check' to find setting and environment problems")
-        if port.data.get("log_tail"):
-            add("see the PyInstaller output above / in the build folder for the first error")
-    smoke = report.step("smoke")
-    if smoke and smoke.status == "failed":
-        for r in smoke.data.get("results") or []:
-            for t in r.get("suggestions") or []:
-                add(t)
-        exe = next((a["path"] for a in report.artifacts if a.get("kind") in ("onedir", "onefile")), "<exe>")
-        add(f"after fixing, rebuild; to re-run only the start test: pyi-doctor smoke \"{exe}\"")
-    inst = report.step("installer")
-    if inst and inst.status == "skipped" and "download failed" in inst.message:
-        add(f"Inno Setup download failed: check the network and rebuild, or install Inno Setup 6.3+ ({INNO_SETUP_URL})")
-    elif inst and inst.status == "skipped" and ("Inno Setup not found" in inst.message
-                                                or "compiler (ISCC.exe) not found" in inst.message):
-        add(f"install Inno Setup 6.3+ ({INNO_SETUP_URL}) or allow the automatic download to get the setup.exe")
-    elif inst and inst.status == "skipped" and "needs Windows" in inst.message:
-        add("compile the .iss script on Windows with Inno Setup, or build there to get the setup.exe")
-    elif inst and inst.status == "failed":
-        add("installer failed: check the .iss script and Inno Setup version (6.3+)")
-    diag = report.step("diagnose")
-    if diag and diag.data.get("results"):
-        seen = set()
-        for r in diag.data["results"]:
-            for f in r.get("factors") or []:
-                if f["key"] in seen or f["key"] in ("stock_bootloader",):
-                    continue
-                seen.add(f["key"])
-                add(f"antivirus risk: {f['label']} -> {f['advice']}")
-            if r.get("defender", {}).get("status") == "detected":
-                add("Defender flagged a file: submit it with the text in av-submission-notes.txt")
-    lic = report.step("licenses")
-    if lic and lic.status == "warning":
-        add("some bundled packages have no license metadata; check THIRD_PARTY_LICENSES.txt")
-    if project is not None and not getattr(project, "app_id", None):
-        add("set a fixed app_id before the first release ('pyi-doctor init --write' writes one)")
-    if project is not None and getattr(project, "detected", None):
-        add("settings were guessed; save them with 'pyi-doctor init --write' to review and keep them")
-    return tips
+    return [a.text for a in actions_for(report, project)]
 
 
 def summary_lines(report: Report, project=None, *, release_path: Optional[Path] = None) -> List[str]:
@@ -158,3 +116,36 @@ def brief_dict(r) -> dict:
     """Diagnosis without PE details, for compact JSON."""
     return {"path": r.path, "score": r.score, "level": r.level, "factors": [f.key for f in r.factors],
             "defender": r.defender.status}
+
+
+def result_dict(report: Report, project=None, *, brief: bool = True, applied=None) -> dict:
+    """Build result for ``pyi-doctor build --json`` and the MCP server.
+
+    ``brief`` keeps only steps that need attention and drops step data.
+    """
+    from .actions import actions_for
+
+    steps = [{"name": s.name, "status": s.status, "message": (s.message.splitlines() or [""])[0][:200]}
+             for s in report.steps if not brief or s.status in ("failed", "warning")]
+    out = {"ok": report.ok, "steps": steps}
+    if brief:
+        out["counts"] = {st: sum(1 for s in report.steps if s.status == st) for st in ("ok", "warning", "failed", "skipped")}
+    port = report.step("portable")
+    if port and port.status == "failed" and port.data.get("log_tail"):
+        out["log_tail"] = [x[:200] for x in str(port.data["log_tail"]).splitlines() if x.strip()][-8:]
+    out["artifacts"] = [{"kind": a["kind"], "path": a["path"]} for a in report.artifacts]
+    diag = report.step("diagnose")
+    if diag and diag.data.get("results"):
+        out["risk"] = [{"file": Path(r["path"]).name, "score": r["score"], "level": r["level"],
+                        "factors": [f["key"] for f in r["factors"]], "defender": r["defender"]["status"]}
+                       for r in diag.data["results"]]
+    if project is not None:
+        out["release"] = str(project.release_path)
+        out["report"] = str(project.release_path / "report.json")
+    acts = actions_for(report, project)
+    if brief and report.ok:
+        acts = [a for a in acts if a.kind != "antivirus_risk"]
+    out["actions"] = [a.to_dict() for a in acts]
+    if applied:
+        out["applied_fixes"] = [{"key": a.key, "value": a.value} for a in applied]
+    return out

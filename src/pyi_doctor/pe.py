@@ -2,7 +2,7 @@
 
 Only what the antivirus diagnosis needs: section names, presence of version /
 icon / manifest resources, Authenticode signature directory, the overlay,
-the PyInstaller archive cookie and a SHA-256 of the ``.text`` (code)
+the PyInstaller archive cookie, writable+executable sections and a SHA-256 of the ``.text`` (code)
 section. Pure standard library; works on any OS.
 """
 
@@ -19,6 +19,8 @@ RT_ICON_GROUP = 14
 RT_VERSION = 16
 RT_MANIFEST = 24
 PYINSTALLER_COOKIE = b"MEI\014\013\012\013\016"
+IMAGE_SCN_MEM_EXECUTE = 0x20000000
+IMAGE_SCN_MEM_WRITE = 0x80000000
 UPX_SECTION_NAMES = ("UPX0", "UPX1", "UPX2", ".UPX0", ".UPX1", "UPX!")
 
 MACHINES = {0x14C: "x86", 0x8664: "x64", 0xAA64: "arm64", 0x1C4: "arm"}
@@ -35,6 +37,11 @@ class Section:
     virtual_size: int
     raw_pointer: int
     raw_size: int
+    characteristics: int = 0
+
+    @property
+    def writable_executable(self) -> bool:
+        return bool(self.characteristics & IMAGE_SCN_MEM_EXECUTE and self.characteristics & IMAGE_SCN_MEM_WRITE)
 
 
 @dataclass
@@ -50,6 +57,7 @@ class PEInfo:
     overlay_size: int = 0
     pyinstaller_archive: bool = False
     text_sha256: str = ""
+    wx_sections: List[str] = field(default_factory=list)  # sections both writable and executable
 
     @property
     def has_version_info(self) -> bool:
@@ -137,6 +145,7 @@ def _parse(data, path: str, size: int) -> PEInfo:
                 virtual_address=_u32(data, o + 12),
                 raw_size=_u32(data, o + 16),
                 raw_pointer=_u32(data, o + 20),
+                characteristics=_u32(data, o + 36),
             )
         )
 
@@ -193,4 +202,5 @@ def _parse(data, path: str, size: int) -> PEInfo:
         overlay_size=overlay,
         pyinstaller_archive=archive,
         text_sha256=text_sha256,
+        wx_sections=[s.name for s in sections if s.writable_executable],
     )

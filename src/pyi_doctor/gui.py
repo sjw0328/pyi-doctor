@@ -619,6 +619,12 @@ def diagnosis_lines(r) -> List[str]:
         f"  defender   : {r.defender.status} {r.defender.detail}".rstrip(),
         f"  bootloader : {r.bootloader}",
     ]
+    b = getattr(r, "bundle", None)
+    if b:
+        lines.append(f"  contents   : Python {b.get('python') or '?'}, {b.get('modules')} modules, "
+                     f"{b.get('binaries')} binaries, {b.get('datas')} data files ({b.get('layout')})")
+        if b.get("largest"):
+            lines.append(f"  largest    : {', '.join(b['largest'][:3])}")
     for f in r.factors:
         lines.append(f"  - [{f.weight:2}] {f.label}\n         -> {f.advice}")
     for n in r.notes:

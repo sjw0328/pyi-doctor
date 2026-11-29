@@ -21,6 +21,7 @@ def build_pe(
     cookie: bool = False,
     signature: Optional[bytes] = None,
     text: bytes = b"",
+    wx: Sequence[str] = (),
 ) -> bytes:
     res_types = list(resource_types)
     names = list(sections) + ([".rsrc"] if res_types else [])
@@ -56,6 +57,8 @@ def build_pe(
         entry = sec_table + i * 40
         headers[entry : entry + 8] = name.encode("latin-1")[:8].ljust(8, b"\0")
         struct.pack_into("<IIII", headers, entry + 8, FILE_ALIGN, va, FILE_ALIGN, raw_ptr)
+        if name in wx:
+            struct.pack_into("<I", headers, entry + 36, 0xE0000020)  # code | execute | read | write
     if res_rva:
         struct.pack_into("<II", headers, dirs + 2 * 8, res_rva, 16 + 8 * len(res_types))
 

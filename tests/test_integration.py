@@ -48,3 +48,20 @@ def test_real_build_detects_missing_data_file(tmp_path):
     smoke = report.step("smoke")
     assert smoke.status == "failed"
     assert smoke.data["results"][0]["missing_files"]
+
+
+def test_real_build_with_fixes(tmp_path):
+    from pyi_doctor import build_with_fixes
+
+    (tmp_path / "stuff").mkdir()
+    (tmp_path / "stuff" / "greet.txt").write_text("hello", encoding="utf-8")
+    body = """
+    import importlib, os, sys
+    importlib.import_module("".join(["pe", "file"]))
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    print(open(os.path.join(base, "stuff", "greet.txt")).read())
+    """
+    p = _project(tmp_path, body)
+    report, applied = build_with_fixes(p, rounds=4, defender=False, installer=False)
+    assert report.ok, report.to_markdown()
+    assert {(a.key, a.value) for a in applied} == {("hidden_imports", "pefile"), ("add_data", "stuff/greet.txt=stuff")}

@@ -83,13 +83,17 @@ def _load_project(args: argparse.Namespace, *, quiet: bool = False, brief: bool 
 def cmd_build(args: argparse.Namespace) -> int:
     from . import preflight
     from .pipeline import build_all
-    from .summary import summary_lines
+    from .summary import result_dict, summary_lines
 
     brief = _brief(args)
-    project = _load_project(args, quiet=args.quiet, brief=brief)
+    as_json = args.json
+    project = _load_project(args, quiet=args.quiet or as_json, brief=brief)
     if not args.no_check:
         checks = [c for c in preflight.run_checks(project, target=args.target) if c.status == "failed"]
         if checks:
+            if as_json:
+                print(_dumps({"ok": False, "stopped": "check", "problems": [c.to_dict() for c in checks]}, brief))
+                return 1
             print("Stopped before building:", file=sys.stderr)
             for c in checks:
                 print(f"  - {c.message}" + (f"\n    -> {c.fix}" if c.fix else ""), file=sys.stderr)
@@ -98,8 +102,14 @@ def cmd_build(args: argparse.Namespace) -> int:
     reqs = None
     if args.requirements:
         reqs = list(project.requirements) + [f"-r {f}" for f in args.requirements]
-    report = build_all(
-        project,
+    if args.quiet or brief:
+        log = None
+    elif as_json:
+        def log(msg: str) -> None:
+            print(msg, file=sys.stderr)
+    else:
+        log = print
+    kwargs = dict(
         target=args.target,
         requirements=reqs,
         python_version=args.python_version,
@@ -113,9 +123,27 @@ def cmd_build(args: argparse.Namespace) -> int:
         github_tag=args.github_release,
         github_repo=args.github_repo,
         inno_download=False if args.no_inno_download else None,
-        log=None if (args.quiet or brief) else print,
     )
-    if brief:
+    applied = []
+    if args.fix:
+        from .fix import build_with_fixes
+
+        report, applied = build_with_fixes(project, rounds=args.max_rounds, log=log, **kwargs)
+    else:
+        report = build_all(project, log=log, **kwargs)
+    saved = None
+    if applied and args.write:
+        saved = _save_fixes(args, project, applied)
+        try:  # the saved settings replace the guesses (fixed app_id, no 'settings were guessed' tip)
+            project = Project.load(saved)
+        except PyiDoctorError:
+            pass
+    if as_json:
+        out = result_dict(report, project, brief=brief, applied=applied)
+        if saved:
+            out["saved_to"] = str(saved)
+        print(_dumps(out, brief))
+    elif brief:
         from .summary import brief_lines
 
         print("\n".join(brief_lines(report, project)))
@@ -123,6 +151,13 @@ def cmd_build(args: argparse.Namespace) -> int:
         if not args.quiet:
             print("\n".join(summary_lines(report, project)))
         print(f"\nReport: {project.release_path / 'report.md'}")
+    if applied and not as_json:
+        fixes = ", ".join(f"{a.key} += {a.value}" for a in applied)
+        print(f"fixed: {fixes}")
+        if saved:
+            print(f"saved to {saved}")
+        elif not args.write:
+            print("(not saved; add --write to keep them in pyproject.toml)")
     if args.open:
         from .gui import open_folder
 
@@ -130,6 +165,13 @@ def cmd_build(args: argparse.Namespace) -> int:
         if folder.is_dir():
             open_folder(folder)
     return 0 if report.ok else 1
+
+
+def _save_fixes(args: argparse.Namespace, project: Project, applied) -> Path:
+    from .fix import save_fixes
+
+    cfg = None if args.config == "pyproject.toml" else Path(args.config).resolve()
+    return save_fixes(project, applied, cfg)
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -250,17 +292,85 @@ def cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_inspect(args: argparse.Namespace) -> int:
+    from . import bundle
+
+    brief = _brief(args)
+    results = []
+    for path in args.files:
+        p = Path(path)
+        if p.is_dir():  # onedir folder: use the exe inside it
+            named = [p / (p.name + ".exe"), p / p.name]  # dist/portable/<name>/<name>(.exe)
+            exes = [x for x in named if x.is_file()] or sorted(
+                x for x in p.iterdir() if x.is_file() and (x.suffix.lower() == ".exe" or
+                                                           (not x.suffix and x.stat().st_mode & 0o111)))
+            if not exes:
+                print(f"{p}: no executable in this folder", file=sys.stderr)
+                return 2
+            p = exes[0]
+        if not p.is_file():
+            print(f"{p}: not found", file=sys.stderr)
+            return 2
+        results.append(bundle.inspect(p))
+    if args.json:
+        print(_dumps([r.brief_dict() if brief else r.to_dict() for r in results], brief))
+    else:
+        for r in results:
+            print("\n".join(bundle.bundle_lines(r, brief=brief)))
+    return 0 if all(r.readable for r in results) else 1
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    from . import bundle
+
+    for f in (args.old, args.new):
+        if not Path(f).is_file():
+            print(f"{f}: not found", file=sys.stderr)
+            return 2
+    c = bundle.compare(args.old, args.new)
+    brief = _brief(args)
+    if args.json:
+        print(_dumps(c, brief))
+    else:
+        print("\n".join(bundle.compare_lines(c, brief=brief)))
+    return 0
+
+
+def cmd_explain(args: argparse.Namespace) -> int:
+    from .explain import explain, topics
+
+    if not args.key:
+        print("\n".join(topics()))
+        return 0
+    text = explain(args.key)
+    if text is None:
+        print(f"unknown key {args.key!r}; 'pyi-doctor explain' lists them", file=sys.stderr)
+        return 2
+    print(text)
+    return 0
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    from .mcp import serve
+
+    return serve()
+
+
 QUICKREF = """\
 pyi-doctor quick reference (short output: --brief, auto-on for AI agents; PYI_DOCTOR_BRIEF=0 turns it off)
-  pyi-doctor check [PATH]           settings + environment problems; exit 1 = would stop the build
-  pyi-doctor build [PATH]           build exe + installer, start test, AV risk score, licenses -> dist/release
-  pyi-doctor build --target win     Windows x64 exe from Linux/macOS (experimental; no tkinter)
-  pyi-doctor init --write           save guessed settings + fixed app_id to pyproject.toml [tool.pyi-doctor]
-  pyi-doctor diagnose X.exe --json  AV risk factors (brief JSON: score, level, factor keys)
-  pyi-doctor smoke X.exe            start test only
+  pyi-doctor check [PATH]             settings + environment problems; exit 1 = would stop the build
+  pyi-doctor build [PATH] --json      build exe + installer, start test, AV risk, licenses -> dist/release
+  pyi-doctor build --fix --write      add missing hidden_imports/add_data from the start test, rebuild, save
+  pyi-doctor build --target win       Windows x64 exe from Linux/macOS (experimental; no tkinter)
+  pyi-doctor init --write             save guessed settings + fixed app_id to pyproject.toml [tool.pyi-doctor]
+  pyi-doctor diagnose X.exe --json    AV risk factors (brief JSON: score, level, factor keys)
+  pyi-doctor inspect X.exe            bundled modules, binaries, sizes (no run; any OS)
+  pyi-doctor compare OLD.exe NEW.exe  size / module / risk changes between builds
+  pyi-doctor smoke X.exe              start test only;  pyi-doctor explain KEY   meaning of a key
+  pyi-doctor mcp                      MCP server (stdio) with the same tools
 PATH = entry .py, project folder or pyproject.toml; without [tool.pyi-doctor] settings are guessed.
-Fix loop: run 'check'; on build FAIL read the 'next:' lines (e.g. add a module to hidden_imports), edit
-[tool.pyi-doctor] in pyproject.toml, rebuild. Full results: dist/release/report.json (read only if needed).
+build --json: 'actions' = [{kind, text, key, value, auto}]; apply key/value to [tool.pyi-doctor], rebuild.
+Exit: 0 ok, 1 failed, 2 bad arguments. Full results: dist/release/report.json (read only if needed).
 """
 
 
@@ -306,6 +416,13 @@ def make_parser() -> argparse.ArgumentParser:
                    help="--target win: embeddable Python release to use (must match this Python's X.Y)")
     b.add_argument("--open", action="store_true", help="open the release folder when done")
     b.add_argument("--no-check", action="store_true", help="skip the quick checks before building")
+    b.add_argument("--fix", action="store_true",
+                   help="when the start test reports a module or bundled file that can be added automatically, "
+                        "add it and rebuild (see --max-rounds, --write)")
+    b.add_argument("--max-rounds", type=int, default=4, metavar="N", help="--fix: at most N builds (default: %(default)s)")
+    b.add_argument("--write", action="store_true", help="--fix: save the added hidden_imports / add_data to pyproject.toml")
+    b.add_argument("--json", action="store_true",
+                   help="print the result as JSON (steps, risk, actions with setting + value); log goes to stderr")
     b.add_argument("-q", "--quiet", action="store_true")
     _add_brief(b)
     b.set_defaults(func=cmd_build)
@@ -351,6 +468,31 @@ def make_parser() -> argparse.ArgumentParser:
     n.add_argument("--write", action="store_true", help="add the block to the pyproject.toml (created if missing)")
     n.set_defaults(func=cmd_init)
 
+    ins = sub.add_parser("inspect", help="list what a PyInstaller exe bundles (modules, binaries, sizes)",
+                         description="Reads the archive inside the exe without running it; works for exe files "
+                                     "built on any OS. For onedir builds also sizes the _internal folder.")
+    ins.add_argument("files", nargs="+", help="exe file(s) or onedir folder(s)")
+    ins.add_argument("--json", action="store_true")
+    _add_brief(ins)
+    ins.set_defaults(func=cmd_inspect)
+
+    cmp_ = sub.add_parser("compare", help="compare two builds (size, modules, binaries, risk score)")
+    cmp_.add_argument("old")
+    cmp_.add_argument("new")
+    cmp_.add_argument("--json", action="store_true")
+    _add_brief(cmp_)
+    cmp_.set_defaults(func=cmd_compare)
+
+    ex = sub.add_parser("explain", help="explain a risk factor, check or action key (no key: list them)")
+    ex.add_argument("key", nargs="?")
+    ex.set_defaults(func=cmd_explain)
+
+    m = sub.add_parser("mcp", help="run as an MCP server on stdin/stdout (for AI agents)",
+                       description="Model Context Protocol server with the tools check, build, diagnose, inspect, "
+                                   "compare, smoke and explain. Example client config: "
+                                   '{"command": "pyi-doctor", "args": ["mcp"]}')
+    m.set_defaults(func=cmd_mcp)
+
     q = sub.add_parser("quickref", help="print a short usage summary (meant for AI coding agents)")
     q.set_defaults(func=cmd_quickref)
 
@@ -368,7 +510,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         return args.func(args)
     except PyiDoctorError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        if getattr(args, "json", False):
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+        else:
+            print(f"error: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:  # pragma: no cover
         return 130

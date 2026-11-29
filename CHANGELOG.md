@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.0.0 - 2026-11-29
+
+No breaking changes to the library API or settings; the major version marks the new AI-agent interface. Risk scores can be higher than in 1.x because of the two new factors.
+
+AI agents
+
+- `pyi-doctor mcp`: Model Context Protocol server on stdin/stdout (no extra dependency) with the tools `check`, `build`, `diagnose`, `inspect`, `compare`, `smoke`, `explain`. Results are the compact `--brief --json` output; logs go to stderr.
+- `pyi-doctor build --json`: the result as one JSON object (steps needing attention, risk scores, release folder, actions). Errors with `--json` print `{"ok": false, "error": ...}`.
+- Structured next steps: `pyi_doctor.actions.actions_for()` / `actions_for()` return `Action(kind, text, key, value, auto)` with stable kinds (`add_hidden_import`, `add_data`, `install_package`, `fix_data_path`, ...). `next_steps()` now returns their text.
+- A module reported missing that is not installed in the build environment now gives `install_package` with the pip name (`cv2` -> `opencv-python`, `PIL` -> `Pillow`, ...) instead of "add it to hidden_imports".
+- `pyi-doctor explain KEY`: meaning of a risk factor, action kind, check name or `exit-codes`.
+- Longer `quickref` / `llms.txt` with the new commands and the MCP configuration.
+
+Fix loop
+
+- `pyi-doctor build --fix` (library: `build_with_fixes()`): adds modules reported missing by the start test to `hidden_imports` (only when installed) and missing bundled files found in the project folder to `add_data`, then rebuilds, up to `--max-rounds` builds (default 4). Applied fixes are listed in the output and in `report.json` (`project.fixes`).
+- `--write` saves the additions to `[tool.pyi-doctor]`; other lines and comments are kept. Without a table, the guessed settings and a new `app_id` are written first. Library: `pyi_doctor.fix.save_settings()`, `save_fixes()`.
+
+Deeper checks
+
+- `pyi-doctor inspect` (library: `inspect_bundle()`): reads the archive inside any PyInstaller exe without running it (also a Windows exe on Linux/macOS): Python version and library, entry scripts, runtime options, PYZ module list, binaries, data files, largest parts (onedir: `_internal` sizes), large packages often bundled by accident, and modules also common in malicious tools.
+- `pyi-doctor compare OLD NEW` (library: `compare_builds()`): size and risk score change, risk factors, modules, binaries and sensitive modules added or removed.
+- Antivirus diagnosis: new factors `wx_section` (+10, a PE section that is both writable and executable; not counted together with UPX) and `sensitive_modules` (+10, bundled modules such as `pynput`, `keyboard`, `browser_cookie3`, `win32crypt`, `mss`). `Diagnosis.bundle` holds a short summary of the contents; it is shown in the CLI, the window and `report.md`. `PEInfo.wx_sections`, `Section.characteristics`.
+
 ## 1.9.0 - 2026-11-25
 
 - Antivirus diagnosis: the prebuilt-bootloader factor is now decided from the exe itself. Its `.text` (code) section is compared with the stock PyInstaller Windows bootloaders found on this machine (the installed PyInstaller and the `win_amd64` wheels cached by `--target win`); reference files are used only when they match their wheel RECORD hash. Previously the factor reflected the PyInstaller of the current environment, so the same exe could score differently on another machine (for example 25 MEDIUM vs 15 LOW).

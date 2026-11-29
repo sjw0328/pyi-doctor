@@ -2,7 +2,8 @@
 
 The score is a sum of commonly cited risk factors for PyInstaller executables
 (UPX packing, single-file mode, missing version information, no signature,
-prebuilt bootloader, default icon). It is a rough indicator for comparing
+prebuilt bootloader, writable+executable sections, modules
+also common in malicious tools, default icon). It is a rough indicator for comparing
 builds, not a prediction of what any antivirus product will do.
 
 On Windows the file can also be scanned with the local Microsoft Defender
@@ -28,6 +29,8 @@ WEIGHTS = {
     "no_version_info": 15,
     "unsigned": 15,
     "stock_bootloader": 10,
+    "wx_section": 10,
+    "sensitive_modules": 10,
     "default_icon": 5,
 }
 
@@ -38,6 +41,8 @@ ADVICE = {
     "unsigned": "Sign the executable and installer with a code-signing certificate (signtool).",
     "stock_bootloader": "Rebuild the PyInstaller bootloader from source so the stub differs from the widely shared prebuilt one.",
     "default_icon": "Set a custom icon; the stock PyInstaller icon appears in many unrelated executables.",
+    "wx_section": "Rebuild without packers or tools that patch the exe; stock PyInstaller bootloaders normally have no section that is both writable and executable.",
+    "sensitive_modules": "Keep them only if the app needs them (otherwise add them to excludes); describe the feature in the false-positive submission and sign the exe.",
 }
 
 LABELS = {
@@ -47,6 +52,8 @@ LABELS = {
     "unsigned": "no Authenticode signature",
     "stock_bootloader": "prebuilt PyInstaller bootloader from the wheel",
     "default_icon": "no custom icon configured",
+    "wx_section": "section that is both writable and executable",
+    "sensitive_modules": "bundles modules that are also common in malicious tools",
 }
 
 
@@ -76,6 +83,7 @@ class Diagnosis:
     defender: DefenderResult = field(default_factory=lambda: DefenderResult("skipped"))
     sha256: str = ""
     notes: List[str] = field(default_factory=list)
+    bundle: Optional[dict] = None  # short summary of the bundled contents (pyi_doctor.bundle)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -304,6 +312,9 @@ def diagnose(
             keys.append("upx")
         if info.pyinstaller_archive and not is_onedir(exe) and info.overlay_size > 1_000_000:
             keys.append("onefile")
+        if info.wx_sections and not info.upx_packed:
+            keys.append("wx_section")
+            notes.append(f"writable and executable sections: {', '.join(info.wx_sections)}")
         if not info.has_version_info:
             keys.append("no_version_info")
         if not info.signed:
@@ -319,6 +330,17 @@ def diagnose(
         boot = "unknown"
     if info is not None and info.pyinstaller_archive and boot == "stock":
         keys.append("stock_bootloader")
+    contents = None
+    if expect_pyinstaller and (info is None or info.pyinstaller_archive):
+        from . import bundle as bundle_mod
+
+        b = bundle_mod.inspect(exe)
+        if b.readable:
+            contents = b.brief_dict()
+            if b.sensitive and info is not None:
+                keys.append("sensitive_modules")
+                notes.append("modules also common in malicious tools: "
+                             + ", ".join(f"{k} ({v})" for k, v in sorted(b.sensitive.items())))
     if icon_configured is False:
         keys.append("default_icon")
 
@@ -333,6 +355,7 @@ def diagnose(
         bootloader=boot,
         sha256=sha256_file(exe),
         notes=notes,
+        bundle=contents,
     )
     if defender:
         result.defender = defender_scan(exe) if info is not None else DefenderResult("skipped", "not a PE file")

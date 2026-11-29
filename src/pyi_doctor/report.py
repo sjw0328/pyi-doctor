@@ -93,6 +93,11 @@ class Report:
                     lines.append(f"- [{f['weight']}] {f['label']}: {f['advice']}")
                 for n in r.get("notes", []):
                     lines.append(f"- note: {n}")
+                b = r.get("bundle")
+                if b:
+                    big = ", ".join(b.get("largest") or []) or "-"
+                    lines.append(f"- contents: {b.get('modules')} modules, {b.get('binaries')} binaries, "
+                                 f"{b.get('datas')} data files; largest: {big}")
         port = self.step("portable")
         if port and port.data.get("reasons"):
             lines += ["", "## Cross build stopped", "", "Build these on Windows instead:", ""]
