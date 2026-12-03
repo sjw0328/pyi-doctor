@@ -126,28 +126,6 @@ Claude Code: `claude mcp add pyi-doctor -- pyi-doctor mcp`. 상대 경로는 서
 
 설정 없는 단일 스크립트의 첫 빌드(`pyi-doctor build`, onedir만)는 5.9초였습니다. 고치고 다시 빌드할 때마다 빌드 한 번이 더해집니다. 시간은 컴퓨터와 앱 크기에 따라 다릅니다.
 
-## GitHub Action
-
-```yaml
-# 앱 저장소의 .github/workflows/build.yml
-on: [push, workflow_dispatch]
-jobs:
-  build:
-    runs-on: windows-latest          # 전체 단계: 설치 프로그램, 실행 테스트, Defender 검사
-    steps:
-      - uses: actions/checkout@v7
-      - uses: sjw0328/pyi-doctor@2.1.0
-        with:
-          path: .
-          install: pip install -r requirements.txt
-          # fix: "true"               # 빠진 hidden import·데이터 파일 채워 다시 빌드
-          # target: win               # ubuntu-latest에서 윈도우 exe 크로스 빌드 (실험 기능)
-          # virustotal: lookup        # 환경 변수 VT_API_KEY 필요
-          # sign: "true"              # 환경 변수 PYI_DOCTOR_SIGN_* 필요
-```
-
-릴리스 폴더는 워크플로 아티팩트 `pyi-doctor-release`로 올라가고, 작업 요약(job summary)에 위험 점수와 다음 할 일이 표시됩니다. 출력: `ok`, `release-dir`, `report`, `risk-score`. 이 Action은 있는 그대로(AS IS) 제공되며, 배포 전 결과 파일은 직접 확인해야 합니다.
-
 ## VirusTotal과 오탐 신고
 
 ```bash
@@ -239,7 +217,13 @@ languages = ["english", "korean"]
 pyi-doctor gui        # 또는 pyi-doctor-gui, python -m pyi_doctor.gui
 ```
 
-tkinter로 만든 창이며 탭이 두 개입니다. **Build** 탭에서는 *Open project folder...*(또는 `pyi-doctor gui 프로젝트경로`)로 폼을 채우고, 빠진 설정은 추정합니다. 진입 스크립트를 고르면 비어 있는 칸(이름·버전·아이콘·콘솔 여부)이 채워집니다. 단계를 체크해 *Build*를 누르면 단계별 로그와 다음 할 일 요약이 표시됩니다. *Check*는 빠른 점검, *Save settings*는 새 고정 `app_id`를 포함한 `[tool.pyi-doctor]` 저장, *Open output folder* / *Open report*는 결과 열기이며, 마지막 입력값은 다음 실행 때 복원됩니다. **Diagnose** 탭에서는 `.exe`를 골라 위험 요인을 확인합니다. 명령줄과 같은 `build_all()` / `diagnose()`를 실행합니다. python.org의 Windows·macOS 설치본에는 tkinter가 포함되어 있고, Debian/Ubuntu에서는 `python3-tk` 설치가 필요합니다.
+tkinter로 만든 창이며 탭이 세 개입니다.
+
+**쉬운 빌드** (처음 열리는 탭, 시스템 언어에 따라 한국어·영어, 오른쪽 위 버튼으로 전환): `.py` 파일이나 폴더를 고르고, 프로그램 이름과 창/콘솔 방식을 확인한 뒤 *프로그램 만들기*를 누릅니다. 먼저 빠른 점검을 하고, 실행 테스트에서 빠진 모듈·데이터 파일이 나오면 채워 넣고 다시 빌드합니다(최대 3번). 컴퓨터에 패키지가 없으면 버튼 하나로 pyi-doctor를 실행 중인 파이썬에 pip로 설치하고 다시 빌드합니다. 결과는 나눠 줄 파일(설치 파일, 포터블 zip, exe 하나), 백신 오탐 위험 정도, 다음에 할 일로 쉬운 말로 보여 줍니다.
+
+![쉬운 빌드 탭](https://raw.githubusercontent.com/sjw0328/pyi-doctor/main/docs/gui-easy-ko.png)
+
+**고급** 탭에서는 모든 설정을 다룹니다. *Open project folder...*(또는 `pyi-doctor gui 프로젝트경로`)로 폼을 채우고, 빠진 설정은 추정합니다. 진입 스크립트를 고르면 비어 있는 칸(이름·버전·아이콘·콘솔 여부)이 채워집니다. 단계를 체크해 *Build*를 누르면 단계별 로그와 다음 할 일 요약이 표시됩니다. *Check*는 빠른 점검, *Save settings*는 새 고정 `app_id`를 포함한 `[tool.pyi-doctor]` 저장, *Open output folder* / *Open report*는 결과 열기이며, 마지막 입력값은 다음 실행 때 복원됩니다. **Diagnose** 탭에서는 `.exe`를 골라 위험 요인을 확인합니다. 모든 탭이 명령줄과 같은 `build_all()` / `diagnose()`를 실행합니다. python.org의 Windows·macOS 설치본에는 tkinter가 포함되어 있고, Debian/Ubuntu에서는 `python3-tk` 설치가 필요합니다. 쉬운 말 설명은 간추린 것이며, *자세히 보기*로 전체 로그를 볼 수 있습니다.
 
 ## 명령줄
 
@@ -277,7 +261,7 @@ pyi-doctor는 코드를 난독화·암호화하거나 검사를 피하도록 숨
 
 `examples/hello`, Linux x86_64, Python 3.13, PyInstaller 6.22.3 기준(설치 프로그램 단계는 Windows 전용이라 제외): onedir 4.5초, onefile 12.2초, 라이선스·SBOM 0.8초, 스모크 테스트 0.6초, 진단 0.1초 미만, 릴리스 정리 1.5초, **합계 19.7초**.
 
-테스트: 262개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), CI는 Linux·Windows에서 Python 3.9~3.14로 유닛 테스트를, Linux에서 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
+테스트: 270개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), CI는 Linux·Windows에서 Python 3.9~3.14로 유닛 테스트를, Linux에서 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
 
 ## 알려진 한계
 

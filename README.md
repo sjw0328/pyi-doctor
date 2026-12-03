@@ -175,28 +175,6 @@ Checked on Linux with Python 3.13 (the end-to-end test also passes on 3.12): std
 
 Settings: `requirements` (defaults to `[project].dependencies`), `-r FILE`, `--python-version X.Y.Z` (must match the build Python's X.Y). `pyinstaller_args` and PNG icons are not supported by the cross build.
 
-## GitHub Action
-
-```yaml
-# .github/workflows/build.yml in your app's repository
-on: [push, workflow_dispatch]
-jobs:
-  build:
-    runs-on: windows-latest          # full pipeline: installer, start test, Defender scan
-    steps:
-      - uses: actions/checkout@v7
-      - uses: sjw0328/pyi-doctor@2.1.0
-        with:
-          path: .                     # entry .py, project folder or pyproject.toml
-          install: pip install -r requirements.txt
-          # fix: "true"               # add missing hidden imports / data files and rebuild
-          # target: win               # on ubuntu-latest: Windows exe cross build (experimental)
-          # virustotal: lookup        # needs env VT_API_KEY
-          # sign: "true"              # needs env PYI_DOCTOR_SIGN_* (see Signing)
-```
-
-The release folder is uploaded as the workflow artifact `pyi-doctor-release`, and the job summary lists risk scores and next steps. Outputs: `ok`, `release-dir`, `report`, `risk-score`. Inputs: `path`, `target`, `python-version` (default 3.12), `pyi-doctor-version` (default: the action's tag), `install`, `fix`, `args` (extra `build` options), `sign`, `virustotal`, `upload-artifact`, `fail-on-error`. The action is provided AS IS; check the files before you publish them.
-
 ## VirusTotal and false-positive reports
 
 ```bash
@@ -313,7 +291,13 @@ languages = ["english", "korean"]
 pyi-doctor gui        # or: pyi-doctor-gui, python -m pyi_doctor.gui
 ```
 
-A small tkinter window with two tabs. **Build**: *Open project folder...* (or `pyi-doctor gui path/to/project`) fills the form, guessing missing settings; picking an entry script fills empty fields (name, version, icon, console). Tick the steps and press *Build*; the log shows each step, then the summary with next steps. *Check* runs the quick checks, *Save settings* writes a `[tool.pyi-doctor]` block with a new fixed `app_id`, *Open output folder* / *Open report* open the results, and the last form is restored on the next start. **Diagnose**: pick any `.exe` and see its risk factors. It runs the same `build_all()` / `diagnose()` as the command line. tkinter ships with the python.org installers for Windows and macOS; on Debian/Ubuntu install `python3-tk`.
+A tkinter window with three tabs.
+
+**Easy** (opens first, English or Korean by system language; the button at the top right switches): choose a `.py` file or folder, check the program name and window/console type, press *Make my program*. The quick checks run first; missing modules and data files reported by the start test are added and the app is rebuilt (up to 3 builds); when a package is missing on the computer, a button installs it with pip into the Python that runs pyi-doctor and builds again. The result is shown in plain words: which files to share (installer, portable zip, single exe), the antivirus risk level and what to do next.
+
+![Easy tab](https://raw.githubusercontent.com/sjw0328/pyi-doctor/main/docs/gui-easy-en.png)
+
+**Advanced**: every setting. *Open project folder...* (or `pyi-doctor gui path/to/project`) fills the form, guessing missing settings; picking an entry script fills empty fields (name, version, icon, console). Tick the steps and press *Build*; the log shows each step, then the summary with next steps. *Check* runs the quick checks, *Save settings* writes a `[tool.pyi-doctor]` block with a new fixed `app_id`, *Open output folder* / *Open report* open the results, and the last form is restored on the next start. **Diagnose**: pick any `.exe` and see its risk factors. All tabs run the same `build_all()` / `diagnose()` as the command line. tkinter ships with the python.org installers for Windows and macOS; on Debian/Ubuntu install `python3-tk`. The plain-language texts are simplified; *Show details* opens the full log.
 
 ## Command line
 
@@ -397,7 +381,7 @@ pyi-doctor does not obfuscate, encrypt or otherwise hide code from scanners. It 
 | release folder (zip + checksums) | 1.5 s |
 | **total** | **19.7 s** |
 
-Test suite: 262 tests (including 3 real PyInstaller builds, 2 cross builds and an Inno Setup download on Windows) on Linux; CI runs the unit tests on Python 3.9–3.14 on Linux and Windows, and the cross build on Linux with a start test on Windows. Windows-specific paths (version resource, Inno Setup compilation, Defender scan, error-dialog detection in the smoke test) run in the Windows CI jobs.
+Test suite: 270 tests (including 3 real PyInstaller builds, 2 cross builds and an Inno Setup download on Windows) on Linux; CI runs the unit tests on Python 3.9–3.14 on Linux and Windows, and the cross build on Linux with a start test on Windows. Windows-specific paths (version resource, Inno Setup compilation, Defender scan, error-dialog detection in the smoke test) run in the Windows CI jobs.
 
 ## Known limitations
 

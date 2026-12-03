@@ -2,9 +2,13 @@
 
 Start it with ``pyi-doctor gui``, ``pyi-doctor-gui`` or ``python -m pyi_doctor.gui``.
 
-Two tabs:
+Three tabs:
 
-* **Build**: fill in the entry script and name (or load a ``pyproject.toml``),
+* **Easy** (first): for beginners. Choose a ``.py`` file or folder, check the
+  name, press one button. Missing modules and data files are fixed
+  automatically, a missing package can be installed with one click, and the
+  result is explained in plain English or Korean (:mod:`pyi_doctor.easy`).
+* **Advanced**: fill in the entry script and name (or load a ``pyproject.toml``),
   pick the steps, press *Build*. Runs :func:`pyi_doctor.build_all` in a
   background thread and shows its log.
 * **Diagnose**: pick any ``.exe`` and show its antivirus risk factors.
@@ -53,6 +57,9 @@ DEFAULTS: Dict[str, Any] = {
     "licenses": True,
     "target": "native",
     "requirements": "",
+    "easy_path": "",
+    "easy_autofix": True,
+    "lang": "",
 }
 
 
@@ -274,6 +281,7 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
     def __init__(self, root) -> None:
         tk, ttk, self.filedialog, self.messagebox, ScrolledText = _import_tk()
         self.tk = tk
+        self._ttk = ttk
         self.root = root
         self.events: "queue.Queue[tuple]" = queue.Queue()
         self.worker: Optional[threading.Thread] = None
@@ -284,10 +292,18 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
         nb = ttk.Notebook(root)
         nb.pack(fill="both", expand=True, padx=8, pady=8)
         self.vars: Dict[str, Any] = {}
+        self.nb = nb
+        from . import easy
 
-        # ---------------------------------------------------------- Build tab
+        saved_lang = load_form_state().get("lang") or ""
+        self.lang = saved_lang if saved_lang in easy.TEXTS else easy.default_lang()
+        self._i18n: List[tuple] = []  # (widget, option, text key)
+        self._build_easy_tab(nb)
+
+        # ------------------------------------------------------- Advanced tab
         b = ttk.Frame(nb, padding=10)
-        nb.add(b, text="Build")
+        nb.add(b, text=easy.t("advanced", self.lang))
+        self.adv_tab = b
         b.columnconfigure(1, weight=1)
         row = 0
 
@@ -401,8 +417,19 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
 
         saved = load_form_state()
         if saved:
-            self._set_values(saved, all_keys=True)
+            self._set_values({k: v for k, v in saved.items() if k not in ("easy_path", "lang")}, all_keys=True)
             self.status.set("Restored the last form.")
+            last = saved.get("easy_path")
+            if last and Path(last).exists():
+                try:
+                    project = Project.load(last)
+                    self.vars["easy_path"].set(last)
+                    self.easy_project = project
+                    self.easy_name.set(project.name)
+                    self.easy_console.set(bool(project.console))
+                    self._easy_show_info(project)
+                except PyiDoctorError:
+                    pass
         root.protocol("WM_DELETE_WINDOW", self._close)
         root.after(self.POLL_MS, self._poll)
 
@@ -420,6 +447,289 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
             for n in notes:
                 self._write(self.log, f"  {n}")
         self.status.set("Project loaded.")
+
+    # ------------------------------------------------------------ easy tab
+    def _build_easy_tab(self, nb) -> None:
+        from . import easy
+
+        tk, ttk = self.tk, self._ttk
+        e = ttk.Frame(nb, padding=14)
+        nb.add(e, text=easy.t("tab", self.lang))
+        self.easy_tab = e
+        self.easy_running = False
+        self.easy_done: List[str] = []
+        self.easy_project: Optional[Project] = None
+        self.easy_install: List[str] = []
+        e.columnconfigure(0, weight=1)
+
+        def label(parent, key, **kw):
+            w = ttk.Label(parent, text=easy.t(key, self.lang), **kw)
+            self._i18n.append((w, "text", key))
+            return w
+
+        def button(parent, key, cmd, **kw):
+            w = ttk.Button(parent, text=easy.t(key, self.lang), command=cmd, **kw)
+            self._i18n.append((w, "text", key))
+            return w
+
+        head = ttk.Frame(e)
+        head.grid(row=0, column=0, sticky="ew")
+        label(head, "title", font=("TkDefaultFont", 14, "bold")).pack(side="left")
+        button(head, "lang", self._toggle_lang).pack(side="right")
+
+        s1 = ttk.LabelFrame(e, padding=10)
+        s1.grid(row=1, column=0, sticky="ew", pady=(10, 4))
+        self._i18n.append((s1, "text", "step1"))
+        s1.configure(text=easy.t("step1", self.lang))
+        row1 = ttk.Frame(s1)
+        row1.pack(fill="x")
+        button(row1, "pick_file", self._easy_pick_file).pack(side="left")
+        button(row1, "pick_folder", self._easy_pick_folder).pack(side="left", padx=6)
+        self.vars["easy_path"] = tk.StringVar(value="")
+        self.easy_info = tk.StringVar(value=easy.t("nothing", self.lang))
+        ttk.Label(s1, textvariable=self.easy_info, foreground="gray", justify="left").pack(fill="x", pady=(6, 0))
+
+        s2 = ttk.LabelFrame(e, text=easy.t("step2", self.lang), padding=10)
+        s2.grid(row=2, column=0, sticky="ew", pady=4)
+        self._i18n.append((s2, "text", "step2"))
+        s2.columnconfigure(1, weight=1)
+        label(s2, "name").grid(row=0, column=0, sticky="w")
+        self.easy_name = tk.StringVar(value="")
+        ttk.Entry(s2, textvariable=self.easy_name).grid(row=0, column=1, sticky="ew", padx=(8, 0))
+        self.easy_console = tk.BooleanVar(value=False)
+        rb = ttk.Frame(s2)
+        rb.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        r1 = ttk.Radiobutton(rb, text=easy.t("window", self.lang), value=False, variable=self.easy_console)
+        r2 = ttk.Radiobutton(rb, text=easy.t("console", self.lang), value=True, variable=self.easy_console)
+        r1.pack(side="left")
+        r2.pack(side="left", padx=12)
+        self._i18n += [(r1, "text", "window"), (r2, "text", "console")]
+        self.easy_onefile = tk.BooleanVar(value=False)
+        self.vars["easy_autofix"] = tk.BooleanVar(value=True)
+        c1 = ttk.Checkbutton(s2, text=easy.t("onefile", self.lang), variable=self.easy_onefile)
+        c2 = ttk.Checkbutton(s2, text=easy.t("autofix", self.lang), variable=self.vars["easy_autofix"])
+        c1.grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        c2.grid(row=3, column=0, columnspan=2, sticky="w")
+        self._i18n += [(c1, "text", "onefile"), (c2, "text", "autofix")]
+
+        s3 = ttk.LabelFrame(e, text=easy.t("step3", self.lang), padding=10)
+        s3.grid(row=3, column=0, sticky="ew", pady=4)
+        self._i18n.append((s3, "text", "step3"))
+        s3.columnconfigure(1, weight=1)
+        self.easy_btn = button(s3, "build", self._easy_build)
+        self.easy_btn.grid(row=0, column=0, ipadx=12, ipady=6)
+        self.easy_progress = ttk.Progressbar(s3, mode="determinate", maximum=100)
+        self.easy_progress.grid(row=0, column=1, sticky="ew", padx=(10, 0))
+        self.easy_status = tk.StringVar(value="")
+        ttk.Label(s3, textvariable=self.easy_status, foreground="gray").grid(row=1, column=0, columnspan=2,
+                                                                            sticky="w", pady=(6, 0))
+
+        res = ttk.Frame(e)
+        res.grid(row=4, column=0, sticky="nsew", pady=(6, 0))
+        e.rowconfigure(4, weight=1)
+        res.columnconfigure(0, weight=1)
+        self.easy_title = tk.StringVar(value="")
+        self.easy_title_lbl = ttk.Label(res, textvariable=self.easy_title, font=("TkDefaultFont", 12, "bold"))
+        self.easy_title_lbl.grid(row=0, column=0, sticky="w")
+        self.easy_text = tk.Text(res, height=9, wrap="word", state="disabled", relief="flat",
+                                 background=self.root.cget("background"), font="TkDefaultFont")
+        self.easy_text.grid(row=1, column=0, sticky="nsew", pady=(4, 4))
+        res.rowconfigure(1, weight=1)
+        btns = ttk.Frame(res)
+        btns.grid(row=2, column=0, sticky="w")
+        self.easy_open = button(btns, "open", self._easy_open)
+        self.easy_open.pack(side="left")
+        self.easy_open.state(["disabled"])
+        button(btns, "details", lambda: self.nb.select(self.adv_tab)).pack(side="left", padx=6)
+        self.easy_install_btn = ttk.Button(btns, text="", command=self._easy_install)
+        label(res, "note", foreground="gray", wraplength=640, justify="left").grid(row=3, column=0, sticky="w",
+                                                                               pady=(6, 0))
+
+    def _toggle_lang(self) -> None:
+        from . import easy
+
+        self.lang = "en" if self.lang == "ko" else "ko"
+        for w, opt, key in self._i18n:
+            try:
+                w.configure(**{opt: easy.t(key, self.lang)})
+            except Exception:  # noqa: BLE001
+                pass
+        self.nb.tab(self.easy_tab, text=easy.t("tab", self.lang))
+        self.nb.tab(self.adv_tab, text=easy.t("advanced", self.lang))
+        if self.easy_project is not None:
+            self._easy_show_info(self.easy_project)
+        elif not self.vars["easy_path"].get():
+            self.easy_info.set(easy.t("nothing", self.lang))
+
+    def _easy_pick_file(self) -> None:
+        path = self.filedialog.askopenfilename(filetypes=[("Python", "*.py *.pyw"), ("All files", "*")])
+        if path:
+            self.easy_open_path(path)
+
+    def _easy_pick_folder(self) -> None:
+        path = self.filedialog.askdirectory()
+        if path:
+            self.easy_open_path(path)
+
+    def easy_open_path(self, path: str) -> None:
+        try:
+            project = Project.load(path)
+        except PyiDoctorError as exc:
+            self.messagebox.showerror("pyi-doctor", str(exc))
+            return
+        self.vars["easy_path"].set(str(path))
+        self.easy_project = project
+        self.easy_name.set(project.name)
+        self.easy_console.set(bool(project.console))
+        self.easy_onefile.set(bool(project.onefile))
+        self._easy_show_info(project)
+        try:  # keep the Advanced tab in step
+            self.open_path(path)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _easy_show_info(self, project: Project) -> None:
+        from . import easy
+
+        self.easy_info.set(f"{self.vars['easy_path'].get()}\n" + "   ".join(easy.describe(project, self.lang)))
+
+    def _easy_result(self, view: Dict[str, Any]) -> None:
+        from . import easy
+
+        self.easy_title.set(str(view["title"]))
+        self.easy_title_lbl.configure(foreground="#1a7f37" if view["ok"] else "#cf222e")
+        lines: List[str] = []
+        if view.get("risk"):
+            lines.append(str(view["risk"]))
+        if view["files"]:
+            lines.append("")
+            lines.append(easy.t("files", self.lang) + ":")
+            lines += [f"  • {n}  ({h})" for n, h in view["files"]]
+        if view["fixed"]:
+            lines.append("")
+            lines.append(easy.t("fixed", self.lang) + ": " + ", ".join(view["fixed"]))
+        if view["todo"]:
+            lines.append("")
+            lines.append(easy.t("todo", self.lang) + ":")
+            lines += [f"  • {x}" for x in view["todo"]]
+        self.easy_text.configure(state="normal")
+        self.easy_text.delete("1.0", "end")
+        self.easy_text.insert("end", "\n".join(lines).strip())
+        self.easy_text.configure(state="disabled")
+        self.easy_install = list(view.get("install") or [])
+        if self.easy_install:
+            self.easy_install_btn.configure(text=easy.t("install", self.lang, pkgs=", ".join(self.easy_install)))
+            self.easy_install_btn.pack(side="left", padx=6)
+        else:
+            self.easy_install_btn.pack_forget()
+
+    def _easy_build(self) -> None:
+        from . import easy
+
+        path = self.vars["easy_path"].get().strip()
+        if not path:
+            self.messagebox.showinfo("pyi-doctor", easy.t("nothing", self.lang))
+            return
+        try:
+            project = Project.load(path, name=self.easy_name.get().strip() or None,
+                                   console=bool(self.easy_console.get()), onefile=bool(self.easy_onefile.get()))
+        except PyiDoctorError as exc:
+            self.messagebox.showerror("pyi-doctor", str(exc))
+            return
+        values = self._values()
+        values["lang"] = self.lang
+        save_form_state(values)
+        self.last_project = project
+        self.easy_running = True
+        self.easy_done = []
+        self._busy(True)
+        self.easy_open.state(["disabled"])
+        self.easy_install_btn.pack_forget()
+        self.easy_title.set("")
+        self.easy_status.set(easy.t("checking", self.lang))
+        self.easy_progress.configure(mode="indeterminate")
+        self.easy_progress.start(12)
+        self._write(self.log, f"pyi-doctor {__version__} - {project.name} {project.version} (easy)", clear=True)
+        autofix = bool(self.vars["easy_autofix"].get())
+        lang = self.lang
+
+        def work() -> None:
+            from . import preflight
+
+            try:
+                failed = [c for c in preflight.run_checks(project) if c.status == "failed"]
+                if failed:
+                    self.events.put(("easy_result", (easy.failed_checks_view(failed, lang), None)))
+                    return
+                self.events.put(("log", easy.t("building", lang)))
+                kw = dict(onefile=bool(project.onefile), defender=IS_WINDOWS)
+                log = lambda m: self.events.put(("log", m))  # noqa: E731
+                applied = []
+                if autofix:
+                    from .fix import build_with_fixes
+
+                    report, applied = build_with_fixes(project, rounds=3, log=log, **kw)
+                else:
+                    from .pipeline import build_all
+
+                    report = build_all(project, log=log, **kw)
+                self.events.put(("built", report))
+                self.events.put(("easy_result", (easy.result_view(report, project, lang, applied), report)))
+            except Exception as exc:  # noqa: BLE001 - shown to the user
+                self.events.put(("error", f"{type(exc).__name__}: {exc}"))
+                self.events.put(("easy_result", ({"ok": False, "title": easy.t("fail_title", lang), "files": [],
+                                                  "todo": [f"{type(exc).__name__}: {exc}"], "fixed": [],
+                                                  "risk": None, "install": []}, None)))
+
+        self.easy_status.set(easy.t("building", self.lang))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _easy_finish(self, payload) -> None:
+        view, report = payload
+        self.easy_running = False
+        self._busy(False)
+        self.easy_progress.stop()
+        self.easy_progress.configure(mode="determinate", value=100 if view["ok"] else 0)
+        self.easy_status.set("")
+        self._easy_result(view)
+        if report is not None:
+            self.easy_open.state(["!disabled"])
+
+    def _easy_open(self) -> None:
+        self._open_output()
+
+    def _easy_install(self) -> None:
+        from . import easy
+
+        pkgs = list(self.easy_install)
+        if not pkgs:
+            return
+        self._busy(True)
+        self.easy_install_btn.state(["disabled"])
+        self.easy_status.set(easy.t("installing", self.lang, pkgs=", ".join(pkgs)))
+        self.easy_progress.configure(mode="indeterminate")
+        self.easy_progress.start(12)
+
+        def work() -> None:
+            ok, out = easy.pip_install(pkgs)
+            self.events.put(("easy_installed", (ok, out)))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _easy_installed(self, ok: bool, out: str) -> None:
+        from . import easy
+
+        self._busy(False)
+        self.easy_progress.stop()
+        self.easy_progress.configure(mode="determinate", value=0)
+        self.easy_install_btn.state(["!disabled"])
+        self._write(self.log, out)
+        if ok:
+            self.easy_install_btn.pack_forget()
+            self.easy_status.set(easy.t("installed", self.lang))
+            self.root.after(300, self._easy_build)
+        else:
+            self.easy_status.set(f"{easy.t('install_failed', self.lang)}: {out.splitlines()[-1] if out else ''}")
 
     # ------------------------------------------------------------ helpers
     def _browse(self, var, filetypes) -> None:
@@ -439,6 +749,8 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
     def _set_values(self, values: Dict[str, Any], *, all_keys: bool = False) -> None:
         steps = ("installer", "smoke_test", "diagnose", "defender", "licenses", "target", "requirements")
         for k, val in values.items():
+            if k in ("easy_path", "lang") or (k.startswith("easy_") and not all_keys):
+                continue  # the Easy tab sets these itself
             if k in self.vars and (all_keys or k not in steps):
                 if k == "defender" and not IS_WINDOWS:
                     continue
@@ -447,7 +759,9 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
                 self.vars[k].set(val)
 
     def _close(self) -> None:
-        save_form_state(self._values())
+        values = self._values()
+        values["lang"] = self.lang
+        save_form_state(values)
         self.root.destroy()
 
     def _write(self, widget, text: str, *, clear: bool = False) -> None:
@@ -459,7 +773,7 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
         widget.configure(state="disabled")
 
     def _busy(self, busy: bool) -> None:
-        for btn in (self.build_btn, self.diag_btn, self.check_btn):
+        for btn in (self.build_btn, self.diag_btn, self.check_btn, self.easy_btn):
             btn.state(["disabled"] if busy else ["!disabled"])
 
     # ------------------------------------------------------------ actions
@@ -584,6 +898,17 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
                 kind, payload = self.events.get_nowait()
                 if kind == "log":
                     self._write(self.log, str(payload))
+                    if self.easy_running:
+                        from .easy import progress_from_log
+
+                        frac = progress_from_log(str(payload), self.easy_done)
+                        if frac is not None:
+                            self.easy_progress.stop()
+                            self.easy_progress.configure(mode="determinate", value=frac * 100)
+                elif kind == "easy_result":
+                    self._easy_finish(payload)
+                elif kind == "easy_installed":
+                    self._easy_installed(*payload)
                 elif kind == "built":
                     from .summary import summary_lines
 
@@ -648,9 +973,10 @@ def main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - opens a
             pass
     args = list(sys.argv[1:] if argv is None else argv)
     root = tk.Tk()
+    root.geometry("860x880")
     app = App(root)
     if args:
-        app.open_path(args[0])
+        app.easy_open_path(args[0])
     root.mainloop()
     return 0
 

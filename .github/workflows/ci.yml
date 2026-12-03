@@ -111,39 +111,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem dist\installer
 
-  action:
-    name: action.yml (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: native
-          - os: ubuntu-latest
-            target: win
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - run: python -m pip install -e .
-      - id: pd
-        uses: ./
-        with:
-          path: examples/hello
-          target: ${{ matrix.target }}
-          python-version: ""
-          pyi-doctor-version: none
-          args: --no-defender
-          upload-artifact: action-release-${{ matrix.os }}
-      - name: Check outputs
-        shell: bash
-        run: |
-          echo "ok=${{ steps.pd.outputs.ok }} score=${{ steps.pd.outputs.risk-score }}"
-          test "${{ steps.pd.outputs.ok }}" = "true"
-          test -f "${{ steps.pd.outputs.report }}"
-
   package:
     runs-on: ubuntu-latest
     steps:

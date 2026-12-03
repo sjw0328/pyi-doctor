@@ -2,9 +2,10 @@
 
 ## 2.1.0 - 2026-12-03
 
-GitHub Action
+Window for beginners
 
-- `action.yml`: `uses: sjw0328/pyi-doctor@2.1.0` installs the pyi-doctor version of the tag, runs `build --json`, uploads the release folder as a workflow artifact and writes risk scores and next steps to the job summary. Inputs `path`, `target`, `python-version`, `pyi-doctor-version` (`none` = already installed), `install`, `fix`, `args`, `sign`, `virustotal`, `upload-artifact`, `fail-on-error`; outputs `ok`, `release-dir`, `report`, `risk-score`.
+- New first tab **Easy** in `pyi-doctor gui` (English and Korean, chosen from the system language, `PYI_DOCTOR_LANG=ko|en`, or the button at the top right): choose a `.py` file or folder, check the name and window/console type, press one button. Runs the quick checks, builds with automatic fixes (up to 3 builds), shows progress, and explains the result in plain words (files to share, antivirus risk level, what to do next). A missing package can be installed with one click (`pip install` into the Python running pyi-doctor), then the build runs again. The former **Build** tab is now **Advanced**. Library: `pyi_doctor.easy`.
+- `pyi-doctor gui PATH` opens PATH in the Easy tab.
 
 VirusTotal
 
@@ -15,10 +16,6 @@ VirusTotal
 Signing (experimental)
 
 - `pyi-doctor sign FILE...` and `build --sign` (library: `sign_files()`, `pyi_doctor.signing.SignConfig`): Authenticode signing with `signtool` on Windows (.pfx, certificate store thumbprint, Azure Artifact Signing dlib + metadata) or `osslsigncode` on Linux/macOS (.pfx, also for `--target win`). In `build` the exe files are signed before the installer is compiled and the installer afterwards; new `sign` step and action kind `sign_failed`. The .pfx password is read only from `PYI_DOCTOR_SIGN_PASSWORD`; other settings from `--sign-*` options or `PYI_DOCTOR_SIGN_*` variables. `--timestamp-url none` turns timestamping off.
-
-CI
-
-- New `action` job runs `action.yml` on Windows (native) and Linux (`target: win`).
 
 ## 2.0.0 - 2026-11-29
 

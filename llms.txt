@@ -19,4 +19,3 @@ Exit: 0 ok, 1 failed, 2 bad arguments. Full results: dist/release/report.json (r
 
 MCP client config: {"mcpServers": {"pyi-doctor": {"command": "pyi-doctor", "args": ["mcp"]}}}
 Tools: check, build (fix, write, target, onefile), diagnose, inspect, compare, smoke, scan (VirusTotal; hash only unless upload=true, upload only with the user's consent), explain.
-GitHub Action: uses: sjw0328/pyi-doctor@2.1.0 (inputs path, target, install, fix, args, sign, virustotal; outputs ok, release-dir, report, risk-score).

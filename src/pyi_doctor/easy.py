@@ -1,0 +1,325 @@
+"""Plain-language helpers for the beginner screen of the window ("Easy" tab).
+
+Everything here is display logic without tkinter, so it can be tested
+without a screen: texts in English and Korean, what was guessed about the
+app, progress from the build log, and the result explained without jargon.
+"""
+
+from __future__ import annotations
+
+import locale
+import os
+import re
+import subprocess
+import sys
+from typing import Dict, List, Optional, Tuple
+
+STEP_ORDER = ["portable", "onefile", "licenses", "sbom", "smoke", "sign", "installer", "diagnose", "virustotal",
+              "release"]
+
+TEXTS: Dict[str, Dict[str, str]] = {
+    "en": {
+        "tab": "Easy",
+        "title": "Turn your Python app into a Windows program",
+        "step1": "1. Choose your app",
+        "pick_file": "Choose .py file...",
+        "pick_folder": "Choose folder...",
+        "nothing": "No app chosen yet.",
+        "step2": "2. Check the name",
+        "name": "Program name",
+        "window": "Window app (no black console window)",
+        "console": "Console app (shows a text window)",
+        "onefile": "Also make a single .exe file",
+        "autofix": "Fix missing modules and files automatically",
+        "step3": "3. Make it",
+        "build": "Make my program",
+        "building": "Working... this can take a minute or two.",
+        "checking": "Checking your computer and app...",
+        "open": "Open result folder",
+        "details": "Show details",
+        "ok_title": "Done. Your program is ready.",
+        "fail_title": "It did not work yet.",
+        "stopped_title": "Something needs to be fixed before building.",
+        "files": "Files to share",
+        "todo": "What to do next",
+        "fixed": "Fixed automatically",
+        "install": "Install {pkgs} and try again",
+        "installing": "Installing {pkgs}...",
+        "installed": "Installed. Making the program again...",
+        "install_failed": "Install failed",
+        "risk_low": "Antivirus risk: low",
+        "risk_medium": "Antivirus risk: medium - see 'What to do next'",
+        "risk_high": "Antivirus risk: high - see 'What to do next'",
+        "note": "Results are checks by rules, not a guarantee. Test the program on another PC before sharing it.",
+        "guessed": "Found",
+        "entry": "Start file",
+        "icon": "Icon",
+        "no_icon": "none (default icon)",
+        "lang": "한국어",
+        "advanced": "Advanced",
+    },
+    "ko": {
+        "tab": "쉬운 빌드",
+        "title": "파이썬 앱을 윈도우 프로그램으로 만들기",
+        "step1": "1. 앱 고르기",
+        "pick_file": ".py 파일 선택...",
+        "pick_folder": "폴더 선택...",
+        "nothing": "아직 고른 앱이 없습니다.",
+        "step2": "2. 이름 확인",
+        "name": "프로그램 이름",
+        "window": "창 프로그램 (검은 콘솔 창 없음)",
+        "console": "콘솔 프로그램 (글자 창이 뜸)",
+        "onefile": "exe 파일 하나짜리도 만들기",
+        "autofix": "빠진 모듈·파일 자동으로 고치기",
+        "step3": "3. 만들기",
+        "build": "프로그램 만들기",
+        "building": "만드는 중... 1~2분 걸릴 수 있습니다.",
+        "checking": "컴퓨터와 앱을 점검하는 중...",
+        "open": "결과 폴더 열기",
+        "details": "자세히 보기",
+        "ok_title": "완료. 프로그램이 만들어졌습니다.",
+        "fail_title": "아직 완성되지 않았습니다.",
+        "stopped_title": "만들기 전에 고칠 것이 있습니다.",
+        "files": "나눠 줄 파일",
+        "todo": "다음에 할 일",
+        "fixed": "자동으로 고친 것",
+        "install": "{pkgs} 설치하고 다시 시도",
+        "installing": "{pkgs} 설치 중...",
+        "installed": "설치했습니다. 프로그램을 다시 만드는 중...",
+        "install_failed": "설치 실패",
+        "risk_low": "백신 오탐 위험: 낮음",
+        "risk_medium": "백신 오탐 위험: 보통 - '다음에 할 일' 참고",
+        "risk_high": "백신 오탐 위험: 높음 - '다음에 할 일' 참고",
+        "note": "결과는 규칙에 따른 점검이며 보장이 아닙니다. 나눠 주기 전에 다른 PC에서 실행해 보세요.",
+        "guessed": "찾은 설정",
+        "entry": "시작 파일",
+        "icon": "아이콘",
+        "no_icon": "없음 (기본 아이콘)",
+        "lang": "English",
+        "advanced": "고급",
+    },
+}
+
+# action kind -> plain text (format with {value})
+PLAIN: Dict[str, Dict[str, str]] = {
+    "en": {
+        "install_package": "The package '{value}' is missing on this computer. Install it (button below) and try again.",
+        "add_hidden_import": "Python module '{value}' was not included. Turn on automatic fixing and try again.",
+        "add_data": "A file your app needs was not included ({value}). Turn on automatic fixing and try again.",
+        "fix_data_path": "Your code opens '{value}' from the current folder. Load it relative to the program's folder.",
+        "native_dependency": "A DLL could not be loaded. The Visual C++ runtime or another library may be missing.",
+        "build_error": "The build failed. Press 'Show details' to see the error.",
+        "install_inno_setup": "The setup wizard (installer) could not be made because Inno Setup was not available. "
+                              "The portable program was still made.",
+        "compile_on_windows": "The setup wizard (installer) can only be made on Windows.",
+        "set_app_id": "Before the first release, save the settings once (Advanced tab, 'Save settings') so updates "
+                      "replace the old version.",
+        "save_settings": "Settings were guessed. Save them in the Advanced tab to keep them.",
+        "defender_detection": "Microsoft Defender flagged a file. Use av-submission-notes.txt in the result folder "
+                              "to report a false positive.",
+        "license_unknown": "Some packages have no license information. Check THIRD_PARTY_LICENSES.txt.",
+    },
+    "ko": {
+        "install_package": "이 컴퓨터에 '{value}' 패키지가 없습니다. 아래 버튼으로 설치하고 다시 시도하세요.",
+        "add_hidden_import": "파이썬 모듈 '{value}'이(가) 빠졌습니다. 자동으로 고치기를 켜고 다시 시도하세요.",
+        "add_data": "앱에 필요한 파일이 빠졌습니다({value}). 자동으로 고치기를 켜고 다시 시도하세요.",
+        "fix_data_path": "코드가 '{value}'를 현재 폴더 기준으로 엽니다. 프로그램 폴더 기준 경로로 바꿔야 합니다.",
+        "native_dependency": "DLL을 불러오지 못했습니다. Visual C++ 런타임 등 다른 라이브러리가 없을 수 있습니다.",
+        "build_error": "빌드에 실패했습니다. '자세히 보기'로 오류를 확인하세요.",
+        "install_inno_setup": "Inno Setup을 쓸 수 없어 설치 마법사는 만들지 못했습니다. 포터블 프로그램은 만들어졌습니다.",
+        "compile_on_windows": "설치 마법사는 윈도우에서만 만들 수 있습니다.",
+        "set_app_id": "첫 배포 전에 설정을 한 번 저장하세요(고급 탭의 'Save settings'). 그래야 업데이트가 이전 버전을 덮어씁니다.",
+        "save_settings": "설정을 추정했습니다. 고급 탭의 'Save settings'로 저장하면 다음에도 그대로 씁니다.",
+        "defender_detection": "Microsoft Defender가 파일을 탐지했습니다. 결과 폴더의 av-submission-notes.txt로 "
+                              "오탐 신고를 할 수 있습니다.",
+        "license_unknown": "라이선스 정보가 없는 패키지가 있습니다. THIRD_PARTY_LICENSES.txt를 확인하세요.",
+    },
+}
+
+FACTOR_PLAIN = {
+    "en": {
+        "onefile": "Single-file exe files are flagged more often; share the setup or zip file when you can.",
+        "unsigned": "The program is not signed. A code-signing certificate usually helps most against false alarms.",
+        "default_icon": "Give the program its own icon (.ico) - the default PyInstaller icon is shared by many files.",
+        "upx": "UPX compression is on; turning it off lowers the risk.",
+        "no_version_info": "The program has no version information.",
+        "sensitive_modules": "The app uses modules (keyboard hooks, screen capture, ...) that antivirus programs "
+                             "look at closely.",
+    },
+    "ko": {
+        "onefile": "exe 하나짜리 파일이 더 자주 탐지됩니다. 가능하면 설치 파일이나 zip을 나눠 주세요.",
+        "unsigned": "프로그램에 서명이 없습니다. 코드 서명 인증서가 오탐을 줄이는 데 보통 가장 효과적입니다.",
+        "default_icon": "프로그램 전용 아이콘(.ico)을 넣으세요. PyInstaller 기본 아이콘은 많은 파일이 같이 씁니다.",
+        "upx": "UPX 압축이 켜져 있습니다. 끄면 위험이 낮아집니다.",
+        "no_version_info": "프로그램에 버전 정보가 없습니다.",
+        "sensitive_modules": "백신이 눈여겨보는 모듈(키보드 후킹, 화면 캡처 등)을 씁니다.",
+    },
+}
+
+FILE_HINTS = {
+    "en": {"setup": "installer - best for sharing", "portable": "portable zip - unzip and run",
+           "single": "single exe file"},
+    "ko": {"setup": "설치 파일 - 나눠 주기에 가장 좋음", "portable": "포터블 zip - 압축 풀고 실행",
+           "single": "exe 파일 하나"},
+}
+
+
+def default_lang() -> str:
+    """'ko' when the system language is Korean (or PYI_DOCTOR_LANG=ko), otherwise 'en'."""
+    env = os.environ.get("PYI_DOCTOR_LANG", "").lower()
+    if env in TEXTS:
+        return env
+    try:
+        loc = locale.getlocale()[0] or ""
+    except (ValueError, TypeError):
+        loc = ""
+    if not loc and sys.platform == "win32":
+        try:
+            import ctypes
+
+            lcid = ctypes.windll.kernel32.GetUserDefaultUILanguage()  # type: ignore[attr-defined]
+            loc = "ko" if lcid & 0x3FF == 0x12 else ""
+        except Exception:  # noqa: BLE001
+            loc = ""
+    return "ko" if loc.lower().startswith(("ko", "korean")) else "en"
+
+
+def t(key: str, lang: str, **kw) -> str:
+    text = TEXTS.get(lang, TEXTS["en"]).get(key) or TEXTS["en"].get(key, key)
+    return text.format(**kw) if kw else text
+
+
+def describe(project, lang: str) -> List[str]:
+    """What was found about the app, one line each."""
+    out = [f"{t('entry', lang)}: {project.entry_path.name}",
+           f"{t('icon', lang)}: {project.icon_path.name if project.icon_path else t('no_icon', lang)}"]
+    return out
+
+
+_STEP_RE = re.compile(r"^\[(OK|WARNING|FAILED|SKIPPED)\s*\]\s+(\w+):")
+
+
+def progress_from_log(line: str, done: List[str]) -> Optional[float]:
+    """Update ``done`` from a build log line; returns the new fraction (0..1) or ``None``."""
+    m = _STEP_RE.match(line.strip())
+    if not m:
+        return None
+    name = m.group(2)
+    if name not in done:
+        done.append(name)
+    if name == "release":
+        return 1.0
+    known = [s for s in STEP_ORDER if s in done]
+    return min(0.95, len(known) / (len(STEP_ORDER) - 2))
+
+
+def _file_hint(name: str, lang: str) -> Optional[str]:
+    n = name.lower()
+    h = FILE_HINTS.get(lang, FILE_HINTS["en"])
+    if n.endswith("-setup.exe") or "_setup" in n:
+        return h["setup"]
+    if n.endswith(".zip") and "portable" in n:
+        return h["portable"]
+    if n.endswith(".exe"):
+        return h["single"]
+    return None
+
+
+def result_view(report, project, lang: str, applied=None) -> Dict[str, object]:
+    """Plain result: ``{"ok", "title", "files": [(name, hint)], "todo": [..], "fixed": [..], "risk", "install": [..]}``."""
+    from .actions import actions_for
+
+    plain = PLAIN.get(lang, PLAIN["en"])
+    fplain = FACTOR_PLAIN.get(lang, FACTOR_PLAIN["en"])
+    files: List[Tuple[str, str]] = []
+    rel = report.step("release")
+    for name in (rel.data.get("files") if rel else []) or []:
+        hint = _file_hint(name, lang)
+        if hint:
+            files.append((name, hint))
+    files.sort(key=lambda x: 0 if x[0].lower().endswith("setup.exe") else (1 if x[0].endswith(".zip") else 2))
+    todo: List[str] = []
+    install: List[str] = []
+    for a in actions_for(report, project):
+        if a.kind == "antivirus_risk":
+            text = fplain.get(str(a.value))
+            if text and text not in todo:
+                todo.append(text)
+            continue
+        if a.kind == "install_package" and a.value:
+            install.append(str(a.value))
+        text = plain.get(a.kind)
+        if text:
+            text = text.format(value=a.value if a.value is not None else "")
+        elif a.kind in ("rerun_smoke", "note"):
+            continue
+        else:
+            text = a.text
+        if text not in todo:
+            todo.append(text)
+    diag = report.step("diagnose")
+    risk = None
+    if diag and diag.data.get("results"):
+        worst = max(r["score"] for r in diag.data["results"])
+        risk = t("risk_low" if worst < 25 else ("risk_medium" if worst < 50 else "risk_high"), lang)
+    return {
+        "ok": report.ok,
+        "title": t("ok_title" if report.ok else "fail_title", lang),
+        "files": files,
+        "todo": todo[:6],
+        "fixed": [f"{a.key} += {a.value}" for a in (applied or [])],
+        "risk": risk,
+        "install": sorted(set(install)),
+    }
+
+
+CHECK_PLAIN = {
+    "en": {
+        "pyinstaller": "PyInstaller is not installed in the Python that runs pyi-doctor. Install it with the button "
+                       "below.",
+        "entry": "The start file could not be found or has a syntax error: {message}",
+        "add_data": "A file listed in the settings is missing: {message}",
+        "icon": "The icon file is not usable: {message}",
+    },
+    "ko": {
+        "pyinstaller": "pyi-doctor를 실행하는 파이썬에 PyInstaller가 설치되어 있지 않습니다. 아래 버튼으로 설치하세요.",
+        "entry": "시작 파일을 찾을 수 없거나 문법 오류가 있습니다: {message}",
+        "add_data": "설정에 적힌 파일이 없습니다: {message}",
+        "icon": "아이콘 파일을 쓸 수 없습니다: {message}",
+    },
+}
+
+
+def failed_checks_view(checks, lang: str) -> Dict[str, object]:
+    """Plain view of pre-build checks that would stop the build."""
+    todo = []
+    install = []
+    plain = CHECK_PLAIN.get(lang, CHECK_PLAIN["en"])
+    for c in checks:
+        if c.name in plain:
+            line = plain[c.name].format(message=c.message)
+        else:
+            line = c.message + (f" -> {c.fix}" if c.fix else "")
+        todo.append(line)
+        if c.name == "pyinstaller":
+            install.append("pyinstaller")
+    return {"ok": False, "title": t("stopped_title", lang), "files": [], "todo": todo, "fixed": [], "risk": None,
+            "install": install}
+
+
+def pip_install_command(packages: List[str]) -> List[str]:
+    """Install ``packages`` into the Python that runs pyi-doctor (the one used for building)."""
+    safe = [p for p in packages if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._\-\[\]]*", p)]
+    return [sys.executable, "-m", "pip", "install", *safe]
+
+
+def pip_install(packages: List[str], timeout: float = 900) -> Tuple[bool, str]:
+    cmd = pip_install_command(packages)
+    if len(cmd) == 4:  # nothing valid to install
+        return False, "no valid package name"
+    try:
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, str(exc)
+    out = (proc.stdout or b"").decode("utf-8", "replace")
+    return proc.returncode == 0, "\n".join(out.strip().splitlines()[-5:])
