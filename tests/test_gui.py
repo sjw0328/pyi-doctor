@@ -284,3 +284,39 @@ def test_cli_icon(tmp_path, monkeypatch, capsys):
     src.write_bytes(_png(32, 32))
     assert cli.main(["icon", str(src)]) == 0
     assert capsys.readouterr().out.strip().endswith("a.ico")
+
+
+# ---------------------------------------------------------------- 2.1.1: error lines, shared folder
+def test_error_lines_and_summary():
+    from pyi_doctor.summary import error_lines, summary_lines
+
+    rep = Report(project={"name": "A", "version": "1"})
+    tail = "\n".join([f"INFO: step {i}" for i in range(30)] + [
+        "Traceback (most recent call last):", '  File "x.py"', "OSError: [WinError 5] Access is denied: 'C:\\\\x'"])
+    rep.steps.append(Step("portable", "failed", "PyInstaller failed", 0.0, {"log_tail": tail}))
+    err = error_lines(rep)
+    assert err[0].startswith("INFO: step 28") and err[-1].startswith("OSError")
+    assert "PyInstaller error (last lines):" in summary_lines(rep)
+    v = easy.result_view(rep, None, "ko")
+    assert v["error"][-1].startswith("OSError")
+
+
+def test_shared_folder(tmp_path, monkeypatch):
+    from pyi_doctor.config import Project
+
+    desk = tmp_path / "Desktop"
+    desk.mkdir()
+    (desk / "webcam_enhancer(7).py").write_text("print(1)\n")
+    p = Project.load(desk / "webcam_enhancer(7).py")
+    assert easy.shared_folder(p) == str(desk.resolve())
+    assert easy._safe_stem(p) == "webcam_enhancer_7"
+    from pyi_doctor.preflight import project_checks
+
+    assert any(c.name == "folder" and c.status == "warning" for c in project_checks(p))
+    own = tmp_path / "Desktop" / "app"
+    own.mkdir()
+    (own / "main.py").write_text("print(1)\n")
+    assert easy.shared_folder(Project.load(own)) is None
+    rep = Report(project={})
+    rep.steps.append(Step("portable", "failed", "x", 0.0, {}))
+    assert "webcam_enhancer_7" in easy.result_view(rep, p, "en")["todo"][0]

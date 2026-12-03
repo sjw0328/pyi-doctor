@@ -42,6 +42,7 @@ CHECK_DETAIL = {
     "onefile": "onefile adds a risk factor; the onedir build is always made too.",
     "cross": "Limits of --target win (no tkinter, wheels only, ...).",
     "config": "Whether the settings could be loaded.",
+    "folder": "The project folder should be the app's own folder, not the desktop or downloads folder.",
 }
 
 EXIT_CODES = """\

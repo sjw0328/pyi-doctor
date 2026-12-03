@@ -59,6 +59,10 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "risk_medium": "Antivirus risk: medium - see 'What to do next'",
         "risk_high": "Antivirus risk: high - see 'What to do next'",
         "note": "Results are checks by rules, not a guarantee. Test the program on another PC before sharing it.",
+        "error": "Error from PyInstaller",
+        "own_folder": "Your script is directly in {folder}. Put it in its own folder (for example "
+                      "{folder}\\{stem}\\{stem}.py) and choose that - build files are written next to the script "
+                      "and other files there can get mixed in.",
         "guessed": "Found",
         "entry": "Start file",
         "icon": "Icon",
@@ -110,6 +114,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "risk_medium": "백신 오탐 위험: 보통 - '다음에 할 일' 참고",
         "risk_high": "백신 오탐 위험: 높음 - '다음에 할 일' 참고",
         "note": "결과는 규칙에 따른 점검이며 보장이 아닙니다. 나눠 주기 전에 다른 PC에서 실행해 보세요.",
+        "error": "PyInstaller 오류",
+        "own_folder": "스크립트가 {folder}에 바로 있습니다. 전용 폴더(예: {folder}\\{stem}\\{stem}.py)에 넣고 그 폴더를 "
+                      "고르세요. 빌드 파일이 스크립트 옆에 만들어지고, 그 폴더의 다른 파일이 섞일 수 있습니다.",
         "guessed": "찾은 설정",
         "entry": "시작 파일",
         "icon": "아이콘",
@@ -278,6 +285,12 @@ def result_view(report, project, lang: str, applied=None) -> Dict[str, object]:
             text = a.text
         if text not in todo:
             todo.append(text)
+    from .summary import error_lines
+
+    err = error_lines(report, 6)
+    shared = shared_folder(project) if project is not None else None
+    if shared:
+        todo.insert(0, t("own_folder", lang, folder=shared, stem=_safe_stem(project)))
     diag = report.step("diagnose")
     risk = None
     if diag and diag.data.get("results"):
@@ -285,6 +298,7 @@ def result_view(report, project, lang: str, applied=None) -> Dict[str, object]:
         risk = t("risk_low" if worst < 25 else ("risk_medium" if worst < 50 else "risk_high"), lang)
     return {
         "ok": report.ok,
+        "error": err,
         "title": t("ok_title" if report.ok else "fail_title", lang),
         "files": files,
         "todo": todo[:6],
@@ -309,6 +323,26 @@ CHECK_PLAIN = {
         "icon": "아이콘 파일을 쓸 수 없습니다: {message}",
     },
 }
+
+
+SHARED_FOLDERS = ("Desktop", "Downloads", "Documents", "바탕 화면", "다운로드", "문서", "OneDrive")
+
+
+def shared_folder(project) -> Optional[str]:
+    """The folder name when the project folder is a desktop / downloads / documents / home folder."""
+    from pathlib import Path
+
+    root = Path(project.root).resolve()
+    if root == Path.home().resolve():
+        return str(root)
+    if root.name in SHARED_FOLDERS or root.parent.name == "OneDrive" and root.name in SHARED_FOLDERS:
+        return str(root)
+    return None
+
+
+def _safe_stem(project) -> str:
+    stem = re.sub(r"[^\w\-]+", "_", project.entry_path.stem).strip("_")
+    return stem or "app"
 
 
 def failed_checks_view(checks, lang: str) -> Dict[str, object]:

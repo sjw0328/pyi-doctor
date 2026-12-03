@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.1 - 2026-12-03
+
+- When PyInstaller fails, the last lines of its output (from the first error line) are shown in the window (Easy and Advanced tabs) and in the build summary, instead of only "failed with exit code 1". Library: `pyi_doctor.summary.error_lines()`.
+- New check `folder` (warning): the script is directly in the desktop, downloads, documents or home folder, so `build/` and `dist/` are written there and data folders in it can be bundled. The Easy tab shows the same advice with an example folder.
+
 ## 2.1.0 - 2026-12-03
 
 Window for beginners

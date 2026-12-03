@@ -34,6 +34,19 @@ def next_steps(report: Report, project=None) -> List[str]:
     return [a.text for a in actions_for(report, project)]
 
 
+def error_lines(report: Report, n: int = 8) -> List[str]:
+    """Last meaningful lines of PyInstaller's output when the build failed (errors first)."""
+    port = report.step("portable")
+    if not (port and port.status == "failed" and port.data.get("log_tail")):
+        return []
+    lines = [x.rstrip() for x in str(port.data["log_tail"]).splitlines() if x.strip()]
+    keys = ("error", "exception", "traceback", "not found", "denied", "failed", "cannot", "invalid")
+    hits = [i for i, x in enumerate(lines) if any(k in x.lower() for k in keys)]
+    if hits:  # from a little before the first error line to the end
+        lines = lines[max(0, hits[0] - 2):]
+    return [x[:200] for x in lines[-n:]]
+
+
 def summary_lines(report: Report, project=None, *, release_path: Optional[Path] = None) -> List[str]:
     """Step table, produced files and next steps, as plain text lines."""
     lines = ["", "=" * 60, f"Result: {'OK' if report.ok else 'FAILED'}"]
@@ -42,6 +55,11 @@ def summary_lines(report: Report, project=None, *, release_path: Optional[Path] 
         if len(msg) > 90:
             msg = msg[:87] + "..."
         lines.append(f"  {_LABEL.get(s.status, s.status):4}  {s.name:<10} {msg}")
+    err = error_lines(report)
+    if err:
+        lines.append("")
+        lines.append("PyInstaller error (last lines):")
+        lines += [f"  | {x}" for x in err]
     rel = release_path or (project.release_path if project is not None else None)
     rstep = report.step("release")
     if rel is not None and rstep and rstep.data.get("files"):

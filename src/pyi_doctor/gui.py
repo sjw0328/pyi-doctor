@@ -699,6 +699,10 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
             lines.append("")
             lines.append(easy.t("files", self.lang) + ":")
             lines += [f"  • {n}  ({h})" for n, h in view["files"]]
+        if view.get("error"):
+            lines.append("")
+            lines.append(easy.t("error", self.lang) + ":")
+            lines += [f"  {x}" for x in view["error"]]
         if view["fixed"]:
             lines.append("")
             lines.append(easy.t("fixed", self.lang) + ": " + ", ".join(view["fixed"]))

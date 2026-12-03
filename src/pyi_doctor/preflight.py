@@ -113,6 +113,13 @@ def project_checks(project: Project, *, target: str = "native") -> List[Check]:
         fix = "save these guesses to pyproject.toml with 'pyi-doctor init --write'" if i == len(notes) - 1 else ""
         out.append(Check("guessed", "info", note, fix))
 
+    from .easy import shared_folder
+
+    shared = shared_folder(project)
+    if shared:
+        out.append(Check("folder", "warning", f"the project folder is {shared}; build/ and dist/ are written there "
+                                              "and data folders in it can be bundled",
+                         "move the script into its own folder and build from there"))
     entry = project.entry_path
     if not entry.is_file():
         out.append(Check("entry", "failed", f"entry script not found: {entry}", "set entry to your main script"))
