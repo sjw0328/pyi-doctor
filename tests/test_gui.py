@@ -190,7 +190,10 @@ def test_shortcut_linux(tmp_path, monkeypatch, capsys):
 
 def test_shortcut_mac(tmp_path):
     f = shortcut.create(tmp_path, platform="darwin")[0]
-    assert f.name == "pyi-doctor.command" and f.read_text().startswith("#!/bin/sh") and f.stat().st_mode & 0o100
+    assert f.name == "pyi-doctor.command" and f.read_text().startswith("#!/bin/sh")
+    import sys
+
+    assert sys.platform == "win32" or f.stat().st_mode & 0o100  # no exec bit on Windows
 
 
 def test_shortcut_windows_script():
