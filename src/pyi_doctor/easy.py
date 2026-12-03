@@ -25,7 +25,15 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "pick_file": "Choose .py file...",
         "pick_folder": "Choose folder...",
         "nothing": "No app chosen yet.",
-        "step2": "2. Check the name",
+        "step2": "2. Check the settings",
+        "icon_pick": "Choose icon...",
+        "icon_hint": ".ico, .png or .jpg (converted to .ico)",
+        "version": "Version",
+        "publisher": "Made by",
+        "save": "Save settings",
+        "saved": "Saved to {path}",
+        "needs_pillow": "Converting this picture needs the Pillow package. Install it now?",
+        "icon_done": "Icon ready: {path}",
         "name": "Program name",
         "window": "Window app (no black console window)",
         "console": "Console app (shows a text window)",
@@ -57,6 +65,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "no_icon": "none (default icon)",
         "lang": "한국어",
         "advanced": "Advanced",
+        "shortcut": "Add desktop shortcut",
+        "shortcut_done": "Shortcut created: {path}",
+        "shortcut_failed": "Could not create the shortcut",
     },
     "ko": {
         "tab": "쉬운 빌드",
@@ -65,7 +76,15 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "pick_file": ".py 파일 선택...",
         "pick_folder": "폴더 선택...",
         "nothing": "아직 고른 앱이 없습니다.",
-        "step2": "2. 이름 확인",
+        "step2": "2. 설정 확인",
+        "icon_pick": "아이콘 선택...",
+        "icon_hint": ".ico, .png, .jpg (자동으로 .ico로 바꿈)",
+        "version": "버전",
+        "publisher": "만든 사람/회사",
+        "save": "설정 저장",
+        "saved": "저장했습니다: {path}",
+        "needs_pillow": "이 그림을 바꾸려면 Pillow 패키지가 필요합니다. 지금 설치할까요?",
+        "icon_done": "아이콘 준비됨: {path}",
         "name": "프로그램 이름",
         "window": "창 프로그램 (검은 콘솔 창 없음)",
         "console": "콘솔 프로그램 (글자 창이 뜸)",
@@ -97,6 +116,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "no_icon": "없음 (기본 아이콘)",
         "lang": "English",
         "advanced": "고급",
+        "shortcut": "바탕화면 바로가기 만들기",
+        "shortcut_done": "바로가기를 만들었습니다: {path}",
+        "shortcut_failed": "바로가기를 만들지 못했습니다",
     },
 }
 
@@ -189,11 +211,10 @@ def t(key: str, lang: str, **kw) -> str:
     return text.format(**kw) if kw else text
 
 
-def describe(project, lang: str) -> List[str]:
-    """What was found about the app, one line each."""
-    out = [f"{t('entry', lang)}: {project.entry_path.name}",
-           f"{t('icon', lang)}: {project.icon_path.name if project.icon_path else t('no_icon', lang)}"]
-    return out
+def describe(project, lang: str, icon: Optional[str] = None) -> List[str]:
+    """What was found about the app, one line each (``icon``: name shown instead of the project's icon)."""
+    name = icon or (project.icon_path.name if project.icon_path else None)
+    return [f"{t('entry', lang)}: {project.entry_path.name}", f"{t('icon', lang)}: {name or t('no_icon', lang)}"]
 
 
 _STEP_RE = re.compile(r"^\[(OK|WARNING|FAILED|SKIPPED)\s*\]\s+(\w+):")
@@ -323,3 +344,49 @@ def pip_install(packages: List[str], timeout: float = 900) -> Tuple[bool, str]:
         return False, str(exc)
     out = (proc.stdout or b"").decode("utf-8", "replace")
     return proc.returncode == 0, "\n".join(out.strip().splitlines()[-5:])
+
+
+def prepare_icon(picture, project_root) -> "Path":
+    """An .ico inside the project folder from ``picture`` (.ico copied in, other pictures converted).
+
+    Raises :class:`pyi_doctor.icon.NeedsPillow` when Pillow is needed.
+    """
+    import shutil
+    from pathlib import Path
+
+    from .icon import to_ico
+
+    src = Path(picture).expanduser().resolve()
+    root = Path(project_root).resolve()
+    inside = root in src.parents
+    if src.suffix.lower() == ".ico":
+        ico = to_ico(src)  # validates
+        if inside:
+            return ico
+        dst = root / src.name
+        shutil.copyfile(ico, dst)
+        return dst
+    return to_ico(src, (src.parent if inside else root) / (src.stem + ".ico"))
+
+
+def save_easy_settings(project, onefile: bool = False) -> "Path":
+    """Keep the current settings in ``<project>/pyproject.toml`` ([tool.pyi-doctor]; fixed app_id on first save)."""
+    from pathlib import Path
+
+    from .config import _load_toml
+    from .fix import save_settings
+    from .gui import write_settings
+
+    path = Path(project.root) / "pyproject.toml"
+    if path.is_file() and "pyi-doctor" in _load_toml(path).get("tool", {}):
+        values = {"name": project.name, "version": project.version, "console": bool(project.console),
+                  "onefile": bool(onefile)}
+        if project.publisher:
+            values["publisher"] = project.publisher
+        if project.icon_path:
+            try:
+                values["icon"] = project.icon_path.resolve().relative_to(Path(project.root).resolve()).as_posix()
+            except ValueError:
+                values["icon"] = str(project.icon_path)
+        return save_settings(path, values)
+    return write_settings({"onefile": bool(onefile)}, project)

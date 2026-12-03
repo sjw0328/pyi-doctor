@@ -146,3 +146,138 @@ def test_gui_state_keeps_easy_keys(tmp_path, monkeypatch):
     gui.save_form_state({"easy_path": "/x/main.py", "lang": "ko", "easy_autofix": False, "junk": 1})
     st = gui.load_form_state()
     assert st == {"easy_path": "/x/main.py", "lang": "ko", "easy_autofix": False}
+
+
+# ---------------------------------------------------------------- launching (2.1)
+from pyi_doctor import shortcut  # noqa: E402
+
+
+def test_no_args_prints_help_without_display(monkeypatch, capsys):
+    monkeypatch.setattr(shortcut, "can_open_window", lambda: False)
+    assert cli.main([]) == 0
+    assert "usage: pyi-doctor" in capsys.readouterr().out
+
+
+def test_no_args_opens_window(monkeypatch):
+    import pyi_doctor.summary as summary
+
+    opened = []
+    monkeypatch.setattr(shortcut, "can_open_window", lambda: True)
+    monkeypatch.setattr(summary, "brief_default", lambda: False)
+    monkeypatch.setattr(gui, "main", lambda argv=None: opened.append(argv) or 0)
+    assert cli.main([]) == 0 and opened == [[]]
+
+
+def test_no_args_agent_gets_help(monkeypatch, capsys):
+    import pyi_doctor.summary as summary
+
+    monkeypatch.setattr(shortcut, "can_open_window", lambda: True)
+    monkeypatch.setattr(summary, "brief_default", lambda: True)
+    monkeypatch.setattr(gui, "main", lambda argv=None: pytest.fail("window opened for an agent"))
+    assert cli.main([]) == 0 and "usage" in capsys.readouterr().out
+
+
+def test_shortcut_linux(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))
+    desk = tmp_path / "Desktop"
+    desk.mkdir()
+    paths = shortcut.create(desk, platform="linux")
+    assert [p.name for p in paths] == ["pyi-doctor.desktop", "pyi-doctor.desktop"]
+    text = paths[0].read_text()
+    assert "Exec=" in text and "Terminal=false" in text
+    assert cli.main(["shortcut", "--desktop", str(desk)]) == 0 and "created" in capsys.readouterr().out
+
+
+def test_shortcut_mac(tmp_path):
+    f = shortcut.create(tmp_path, platform="darwin")[0]
+    assert f.name == "pyi-doctor.command" and f.read_text().startswith("#!/bin/sh") and f.stat().st_mode & 0o100
+
+
+def test_shortcut_windows_script():
+    from pathlib import Path
+
+    s = shortcut.windows_script(Path("C:/Users/O'Neil/Desktop/pyi-doctor.lnk"), ["C:/Py/pythonw.exe", "-m", "pyi_doctor.gui"])
+    assert "O''Neil" in s and "$s.Arguments='-m pyi_doctor.gui'" in s and s.endswith("$s.Save()")
+
+
+def test_gui_command_exists():
+    cmd = shortcut.gui_command()
+    assert cmd and (cmd[0].endswith(("pyi-doctor-gui", "pyi-doctor-gui.exe")) or cmd[1:] == ["-m", "pyi_doctor.gui"])
+
+
+# ---------------------------------------------------------------- icon + easy settings (2.1)
+import struct  # noqa: E402
+import zlib  # noqa: E402
+
+from pyi_doctor import icon as icon_mod  # noqa: E402
+from pyi_doctor.preflight import ico_sizes  # noqa: E402
+
+
+def _png(w, h):
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    raw = b"".join(b"\0" + b"\0\0\0\xff" * w for _ in range(h))
+    return (icon_mod.PNG_SIG + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def test_png_to_ico_without_pillow(tmp_path, monkeypatch):
+    monkeypatch.setattr(icon_mod, "_pillow", lambda: None)
+    src = tmp_path / "logo.png"
+    src.write_bytes(_png(256, 256))
+    out = icon_mod.to_ico(src)
+    assert out.name == "logo.ico" and ico_sizes(out) == [256]
+    big = tmp_path / "wide.png"
+    big.write_bytes(_png(300, 200))
+    with pytest.raises(icon_mod.NeedsPillow):
+        icon_mod.to_ico(big)
+    jpg = tmp_path / "a.jpg"
+    jpg.write_bytes(b"\xff\xd8\xff")
+    with pytest.raises(icon_mod.NeedsPillow):
+        icon_mod.to_ico(jpg)
+
+
+def test_to_ico_with_pillow(tmp_path):
+    pil = pytest.importorskip("PIL.Image")
+    src = tmp_path / "pic.png"
+    pil.new("RGBA", (300, 120), (255, 0, 0, 255)).save(src)
+    out = icon_mod.to_ico(src)
+    assert 256 in ico_sizes(out) and 16 in ico_sizes(out)
+
+
+def test_prepare_icon_copies_into_project(tmp_path, monkeypatch):
+    monkeypatch.setattr(icon_mod, "_pillow", lambda: None)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    outside = tmp_path / "Downloads"
+    outside.mkdir()
+    (outside / "logo.png").write_bytes(_png(64, 64))
+    ico = easy.prepare_icon(outside / "logo.png", proj)
+    assert ico == proj.resolve() / "logo.ico" and ico_sizes(ico) == [64]
+    again = easy.prepare_icon(ico, proj)
+    assert again == ico
+
+
+def test_save_easy_settings(tmp_path):
+    from pyi_doctor.config import Project
+
+    (tmp_path / "main.py").write_text("print(1)\n")
+    (tmp_path / "app.ico").write_bytes(b"")
+    p = Project.load(tmp_path, name="Hello", version="1.2.0", publisher="Me", console=False)
+    path = easy.save_easy_settings(p, onefile=True)
+    q = Project.load(tmp_path)
+    assert (q.name, q.version, q.publisher, q.console, q.onefile) == ("Hello", "1.2.0", "Me", False, True)
+    app_id = q.app_id
+    assert app_id
+    p2 = Project.load(tmp_path, version="1.3.0", icon=str(tmp_path / "app.ico"))
+    assert easy.save_easy_settings(p2) == path
+    q2 = Project.load(tmp_path)
+    assert q2.version == "1.3.0" and q2.app_id == app_id and q2.icon == "app.ico"
+
+
+def test_cli_icon(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(icon_mod, "_pillow", lambda: None)
+    src = tmp_path / "a.png"
+    src.write_bytes(_png(32, 32))
+    assert cli.main(["icon", str(src)]) == 0
+    assert capsys.readouterr().out.strip().endswith("a.ico")

@@ -5,7 +5,14 @@
 Window for beginners
 
 - New first tab **Easy** in `pyi-doctor gui` (English and Korean, chosen from the system language, `PYI_DOCTOR_LANG=ko|en`, or the button at the top right): choose a `.py` file or folder, check the name and window/console type, press one button. Runs the quick checks, builds with automatic fixes (up to 3 builds), shows progress, and explains the result in plain words (files to share, antivirus risk level, what to do next). A missing package can be installed with one click (`pip install` into the Python running pyi-doctor), then the build runs again. The former **Build** tab is now **Advanced**. Library: `pyi_doctor.easy`.
+- Easy tab settings: icon (*Choose icon...* takes .ico/.png/.jpg and makes an .ico in the project folder), version, made by (publisher), window/console, single exe, automatic fixes; *Save settings* writes `[tool.pyi-doctor]` with a fixed `app_id` (or updates the existing table).
 - `pyi-doctor gui PATH` opens PATH in the Easy tab.
+
+Starting the window
+
+- `pyi-doctor` without arguments opens the window when a screen is available (help is printed for AI agents and without a display).
+- `pyi-doctor shortcut` (and the window's *Add desktop shortcut* button): desktop shortcut that opens the window (Windows `.lnk` without console window, Linux app-menu entry, macOS `.command`), current user only.
+- `pyi-doctor icon PICTURE`: make an `.ico` (square PNG up to 256x256 without extra packages; other pictures with Pillow). Library: `pyi_doctor.icon.to_ico()`.
 
 VirusTotal
 

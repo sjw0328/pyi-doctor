@@ -436,6 +436,22 @@ def cmd_quickref(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_icon(args: argparse.Namespace) -> int:
+    from .icon import to_ico
+
+    print(to_ico(args.picture, args.output))
+    return 0
+
+
+def cmd_shortcut(args: argparse.Namespace) -> int:
+    from .shortcut import create
+
+    for path in create(Path(args.desktop) if args.desktop else None):
+        print(f"created {path}")
+    print("double-click it to open the pyi-doctor window")
+    return 0
+
+
 def cmd_gui(args: argparse.Namespace) -> int:
     from .gui import main as gui_main
 
@@ -582,7 +598,18 @@ def make_parser() -> argparse.ArgumentParser:
     q = sub.add_parser("quickref", help="print a short usage summary (meant for AI coding agents)")
     q.set_defaults(func=cmd_quickref)
 
-    g = sub.add_parser("gui", help="open the desktop window (tkinter)")
+    ic = sub.add_parser("icon", help="make an .ico from a picture (PNG without extra packages; JPG etc. with Pillow)")
+    ic.add_argument("picture")
+    ic.add_argument("-o", "--output", help="output .ico (default: next to the picture)")
+    ic.set_defaults(func=cmd_icon)
+
+    sc2 = sub.add_parser("shortcut", help="put a pyi-doctor shortcut on the desktop (opens the window)",
+                         description="Windows: pyi-doctor.lnk on the desktop. Linux: app menu entry (+ desktop). "
+                                     "macOS: pyi-doctor.command on the desktop. Current user only.")
+    sc2.add_argument("--desktop", metavar="FOLDER", help="folder to put the shortcut in (default: the desktop)")
+    sc2.set_defaults(func=cmd_shortcut)
+
+    g = sub.add_parser("gui", help="open the desktop window (tkinter); also: pyi-doctor without arguments")
     g.add_argument("path", nargs="?", help="project folder, entry script or pyproject.toml to open")
     g.set_defaults(func=cmd_gui)
     return parser
@@ -590,7 +617,19 @@ def make_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = make_parser()
-    args = parser.parse_args(argv)
+    raw = sys.argv[1:] if argv is None else list(argv)
+    if not raw:  # 'pyi-doctor' alone: open the window for people, print help for agents / no display
+        from .shortcut import can_open_window
+        from .summary import brief_default
+
+        if not brief_default() and can_open_window():
+            from .gui import main as gui_main
+
+            return gui_main([])
+        parser.print_help()
+        print("\n(no window could be opened here; 'pyi-doctor gui' opens it on a desktop)", file=sys.stderr)
+        return 0
+    args = parser.parse_args(raw)
     if getattr(args, "args", None) and args.args[:1] == ["--"]:
         args.args = args.args[1:]
     try:

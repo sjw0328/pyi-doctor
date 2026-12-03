@@ -288,12 +288,16 @@ languages = ["english", "korean"]
 ## Desktop window (GUI)
 
 ```bash
-pyi-doctor gui        # or: pyi-doctor-gui, python -m pyi_doctor.gui
+pip install pyi-doctor
+pyi-doctor            # without arguments the window opens (also: pyi-doctor gui, pyi-doctor-gui)
+pyi-doctor shortcut   # optional: put a shortcut on the desktop, then open it with a double-click
 ```
+
+Without arguments the window opens when a screen is available; in AI-agent environments and without a display the usual help is printed instead. `shortcut` writes `pyi-doctor.lnk` on the Windows desktop (no console window), an app-menu entry on Linux, or `pyi-doctor.command` on the macOS desktop, for the current user only. The window also has an *Add desktop shortcut* button.
 
 A tkinter window with three tabs.
 
-**Easy** (opens first, English or Korean by system language; the button at the top right switches): choose a `.py` file or folder, check the program name and window/console type, press *Make my program*. The quick checks run first; missing modules and data files reported by the start test are added and the app is rebuilt (up to 3 builds); when a package is missing on the computer, a button installs it with pip into the Python that runs pyi-doctor and builds again. The result is shown in plain words: which files to share (installer, portable zip, single exe), the antivirus risk level and what to do next.
+**Easy** (opens first, English or Korean by system language; the button at the top right switches): choose a `.py` file or folder, check the settings (program name, icon, version, made by, window/console type), press *Make my program*. *Choose icon...* takes an `.ico`, `.png` or `.jpg` and makes an `.ico` in the project folder (a square PNG up to 256x256 works without extra packages; other pictures need Pillow, which the window can install). *Save settings* keeps the settings in `pyproject.toml` with a fixed `app_id` so later versions upgrade the installed one. The quick checks run first; missing modules and data files reported by the start test are added and the app is rebuilt (up to 3 builds); when a package is missing on the computer, a button installs it with pip into the Python that runs pyi-doctor and builds again. The result is shown in plain words: which files to share (installer, portable zip, single exe), the antivirus risk level and what to do next.
 
 ![Easy tab](https://raw.githubusercontent.com/sjw0328/pyi-doctor/main/docs/gui-easy-en.png)
 
@@ -323,7 +327,9 @@ pyi-doctor diagnose MyApp.exe --no-icon             # also count the default-ico
 pyi-doctor smoke dist/portable/MyApp/MyApp.exe -- --version
 pyi-doctor iss                          # write the Inno Setup script only
 pyi-doctor init --write                 # add [tool.pyi-doctor] (guessed values + new app_id) to pyproject.toml
-pyi-doctor gui                          # open the desktop window
+pyi-doctor gui                          # open the desktop window (or just: pyi-doctor)
+pyi-doctor shortcut                     # desktop shortcut that opens the window
+pyi-doctor icon logo.png                # make logo.ico (PNG without extra packages; JPG etc. with Pillow)
 ```
 
 ## Library API
@@ -381,7 +387,7 @@ pyi-doctor does not obfuscate, encrypt or otherwise hide code from scanners. It 
 | release folder (zip + checksums) | 1.5 s |
 | **total** | **19.7 s** |
 
-Test suite: 270 tests (including 3 real PyInstaller builds, 2 cross builds and an Inno Setup download on Windows) on Linux; CI runs the unit tests on Python 3.9–3.14 on Linux and Windows, and the cross build on Linux with a start test on Windows. Windows-specific paths (version resource, Inno Setup compilation, Defender scan, error-dialog detection in the smoke test) run in the Windows CI jobs.
+Test suite: 282 tests (including 3 real PyInstaller builds, 2 cross builds and an Inno Setup download on Windows) on Linux; CI runs the unit tests on Python 3.9–3.14 on Linux and Windows, and the cross build on Linux with a start test on Windows. Windows-specific paths (version resource, Inno Setup compilation, Defender scan, error-dialog detection in the smoke test) run in the Windows CI jobs.
 
 ## Known limitations
 

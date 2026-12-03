@@ -425,9 +425,7 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
                     project = Project.load(last)
                     self.vars["easy_path"].set(last)
                     self.easy_project = project
-                    self.easy_name.set(project.name)
-                    self.easy_console.set(bool(project.console))
-                    self._easy_show_info(project)
+                    self._easy_fill(project)
                 except PyiDoctorError:
                     pass
         root.protocol("WM_DELETE_WINDOW", self._close)
@@ -460,6 +458,7 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
         self.easy_done: List[str] = []
         self.easy_project: Optional[Project] = None
         self.easy_install: List[str] = []
+        self._easy_after_install = None
         e.columnconfigure(0, weight=1)
 
         def label(parent, key, **kw):
@@ -476,6 +475,7 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
         head.grid(row=0, column=0, sticky="ew")
         label(head, "title", font=("TkDefaultFont", 14, "bold")).pack(side="left")
         button(head, "lang", self._toggle_lang).pack(side="right")
+        button(head, "shortcut", self._make_shortcut).pack(side="right", padx=6)
 
         s1 = ttk.LabelFrame(e, padding=10)
         s1.grid(row=1, column=0, sticky="ew", pady=(10, 4))
@@ -492,13 +492,27 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
         s2 = ttk.LabelFrame(e, text=easy.t("step2", self.lang), padding=10)
         s2.grid(row=2, column=0, sticky="ew", pady=4)
         self._i18n.append((s2, "text", "step2"))
-        s2.columnconfigure(1, weight=1)
+        s2.columnconfigure(3, weight=1)
         label(s2, "name").grid(row=0, column=0, sticky="w")
         self.easy_name = tk.StringVar(value="")
-        ttk.Entry(s2, textvariable=self.easy_name).grid(row=0, column=1, sticky="ew", padx=(8, 0))
+        ttk.Entry(s2, textvariable=self.easy_name).grid(row=0, column=1, columnspan=4, sticky="ew", padx=(8, 0))
+        label(s2, "icon").grid(row=1, column=0, sticky="w", pady=(4, 0))
+        self.easy_icon = tk.StringVar(value="")
+        ttk.Entry(s2, textvariable=self.easy_icon, state="readonly").grid(row=1, column=1, columnspan=3,
+                                                                         sticky="ew", padx=(8, 0), pady=(4, 0))
+        button(s2, "icon_pick", self._easy_pick_icon).grid(row=1, column=4, padx=(6, 0), pady=(4, 0))
+        label(s2, "icon_hint", foreground="gray").grid(row=2, column=1, columnspan=4, sticky="w", padx=(8, 0))
+        label(s2, "version").grid(row=3, column=0, sticky="w", pady=(4, 0))
+        self.easy_version = tk.StringVar(value="")
+        ttk.Entry(s2, textvariable=self.easy_version, width=12).grid(row=3, column=1, sticky="w", padx=(8, 0),
+                                                                    pady=(4, 0))
+        label(s2, "publisher").grid(row=3, column=2, sticky="e", padx=(16, 0), pady=(4, 0))
+        self.easy_publisher = tk.StringVar(value="")
+        ttk.Entry(s2, textvariable=self.easy_publisher).grid(row=3, column=3, columnspan=2, sticky="ew",
+                                                            padx=(8, 0), pady=(4, 0))
         self.easy_console = tk.BooleanVar(value=False)
         rb = ttk.Frame(s2)
-        rb.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        rb.grid(row=4, column=0, columnspan=5, sticky="w", pady=(6, 0))
         r1 = ttk.Radiobutton(rb, text=easy.t("window", self.lang), value=False, variable=self.easy_console)
         r2 = ttk.Radiobutton(rb, text=easy.t("console", self.lang), value=True, variable=self.easy_console)
         r1.pack(side="left")
@@ -506,11 +520,14 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
         self._i18n += [(r1, "text", "window"), (r2, "text", "console")]
         self.easy_onefile = tk.BooleanVar(value=False)
         self.vars["easy_autofix"] = tk.BooleanVar(value=True)
-        c1 = ttk.Checkbutton(s2, text=easy.t("onefile", self.lang), variable=self.easy_onefile)
-        c2 = ttk.Checkbutton(s2, text=easy.t("autofix", self.lang), variable=self.vars["easy_autofix"])
-        c1.grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        c2.grid(row=3, column=0, columnspan=2, sticky="w")
+        cb = ttk.Frame(s2)
+        cb.grid(row=5, column=0, columnspan=5, sticky="w", pady=(2, 0))
+        c1 = ttk.Checkbutton(cb, text=easy.t("onefile", self.lang), variable=self.easy_onefile)
+        c2 = ttk.Checkbutton(cb, text=easy.t("autofix", self.lang), variable=self.vars["easy_autofix"])
+        c1.pack(side="left")
+        c2.pack(side="left", padx=12)
         self._i18n += [(c1, "text", "onefile"), (c2, "text", "autofix")]
+        button(s2, "save", self._easy_save).grid(row=6, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
         s3 = ttk.LabelFrame(e, text=easy.t("step3", self.lang), padding=10)
         s3.grid(row=3, column=0, sticky="ew", pady=4)
@@ -544,6 +561,17 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
         self.easy_install_btn = ttk.Button(btns, text="", command=self._easy_install)
         label(res, "note", foreground="gray", wraplength=640, justify="left").grid(row=3, column=0, sticky="w",
                                                                                pady=(6, 0))
+
+    def _make_shortcut(self) -> None:
+        from . import easy
+        from .shortcut import create
+
+        try:
+            paths = create()
+        except (PyiDoctorError, OSError, subprocess.SubprocessError) as exc:
+            self.messagebox.showerror("pyi-doctor", f"{easy.t('shortcut_failed', self.lang)}: {exc}")
+            return
+        self.messagebox.showinfo("pyi-doctor", easy.t("shortcut_done", self.lang, path=paths[-1]))
 
     def _toggle_lang(self) -> None:
         from . import easy
@@ -579,19 +607,85 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
             return
         self.vars["easy_path"].set(str(path))
         self.easy_project = project
-        self.easy_name.set(project.name)
-        self.easy_console.set(bool(project.console))
-        self.easy_onefile.set(bool(project.onefile))
-        self._easy_show_info(project)
+        self._easy_fill(project)
         try:  # keep the Advanced tab in step
             self.open_path(path)
         except Exception:  # noqa: BLE001
             pass
 
+    def _easy_fill(self, project: Project) -> None:
+        self.easy_name.set(project.name)
+        self.easy_console.set(bool(project.console))
+        self.easy_onefile.set(bool(project.onefile))
+        self.easy_icon.set(str(project.icon_path) if project.icon_path else "")
+        self.easy_version.set(project.version or "")
+        self.easy_publisher.set(project.publisher or "")
+        self._easy_show_info(project)
+
+    def _easy_project(self) -> Optional[Project]:
+        """Project from the Easy tab's fields (``None`` after showing an error)."""
+        from . import easy
+
+        path = self.vars["easy_path"].get().strip()
+        if not path:
+            self.messagebox.showinfo("pyi-doctor", easy.t("nothing", self.lang))
+            return None
+        try:
+            return Project.load(path, name=self.easy_name.get().strip() or None,
+                                console=bool(self.easy_console.get()), onefile=bool(self.easy_onefile.get()),
+                                icon=self.easy_icon.get().strip() or None,
+                                version=self.easy_version.get().strip() or None,
+                                publisher=self.easy_publisher.get().strip() or None)
+        except PyiDoctorError as exc:
+            self.messagebox.showerror("pyi-doctor", str(exc))
+            return None
+
+    def _easy_pick_icon(self, picture: Optional[str] = None) -> None:
+        from . import easy
+        from .icon import NeedsPillow
+
+        if self.easy_project is None:
+            self.messagebox.showinfo("pyi-doctor", easy.t("nothing", self.lang))
+            return
+        picture = picture or self.filedialog.askopenfilename(
+            filetypes=[("Pictures", "*.ico *.png *.jpg *.jpeg *.bmp *.webp *.gif"), ("All files", "*")])
+        if not picture:
+            return
+        try:
+            ico = easy.prepare_icon(picture, self.easy_project.root)
+        except NeedsPillow:
+            if self.messagebox.askyesno("pyi-doctor", easy.t("needs_pillow", self.lang)):
+                self.easy_install = ["Pillow"]
+                self._easy_after_install = lambda: self._easy_pick_icon(picture)
+                self._easy_install()
+            return
+        except (PyiDoctorError, OSError) as exc:
+            self.messagebox.showerror("pyi-doctor", str(exc))
+            return
+        self.easy_icon.set(str(ico))
+        self.easy_status.set(easy.t("icon_done", self.lang, path=ico.name))
+        self._easy_show_info(self.easy_project)
+
+    def _easy_save(self) -> None:
+        from . import easy
+
+        project = self._easy_project()
+        if project is None:
+            return
+        try:
+            path = easy.save_easy_settings(project, bool(self.easy_onefile.get()))
+        except (PyiDoctorError, OSError) as exc:
+            self.messagebox.showerror("pyi-doctor", str(exc))
+            return
+        self.easy_project = Project.load(self.vars["easy_path"].get().strip())
+        self.easy_status.set(easy.t("saved", self.lang, path=path))
+
     def _easy_show_info(self, project: Project) -> None:
         from . import easy
 
-        self.easy_info.set(f"{self.vars['easy_path'].get()}\n" + "   ".join(easy.describe(project, self.lang)))
+        icon = self.easy_icon.get().strip() if hasattr(self, "easy_icon") else ""
+        lines = easy.describe(project, self.lang, icon=Path(icon).name if icon else None)
+        self.easy_info.set(f"{self.vars['easy_path'].get()}\n" + "   ".join(lines))
 
     def _easy_result(self, view: Dict[str, Any]) -> None:
         from . import easy
@@ -626,15 +720,8 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
     def _easy_build(self) -> None:
         from . import easy
 
-        path = self.vars["easy_path"].get().strip()
-        if not path:
-            self.messagebox.showinfo("pyi-doctor", easy.t("nothing", self.lang))
-            return
-        try:
-            project = Project.load(path, name=self.easy_name.get().strip() or None,
-                                   console=bool(self.easy_console.get()), onefile=bool(self.easy_onefile.get()))
-        except PyiDoctorError as exc:
-            self.messagebox.showerror("pyi-doctor", str(exc))
+        project = self._easy_project()
+        if project is None:
             return
         values = self._values()
         values["lang"] = self.lang
@@ -724,7 +811,12 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
         self.easy_progress.configure(mode="determinate", value=0)
         self.easy_install_btn.state(["!disabled"])
         self._write(self.log, out)
-        if ok:
+        after = getattr(self, "_easy_after_install", None)
+        self._easy_after_install = None
+        if ok and after is not None:
+            self.easy_status.set("")
+            self.root.after(300, after)
+        elif ok:
             self.easy_install_btn.pack_forget()
             self.easy_status.set(easy.t("installed", self.lang))
             self.root.after(300, self._easy_build)

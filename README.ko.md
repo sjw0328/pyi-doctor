@@ -214,12 +214,16 @@ languages = ["english", "korean"]
 ## 데스크톱 창 (GUI)
 
 ```bash
-pyi-doctor gui        # 또는 pyi-doctor-gui, python -m pyi_doctor.gui
+pip install pyi-doctor
+pyi-doctor            # 인자 없이 실행하면 창이 열립니다 (pyi-doctor gui, pyi-doctor-gui도 같음)
+pyi-doctor shortcut   # 선택: 바탕화면에 바로가기를 만들고, 다음부터는 더블클릭으로 엽니다
 ```
+
+인자 없이 실행하면 화면이 있을 때 창이 열리고, AI 에이전트 환경이나 화면이 없는 곳에서는 평소처럼 도움말을 출력합니다. `shortcut`은 Windows 바탕화면에 `pyi-doctor.lnk`(콘솔 창 없음), 리눅스는 앱 메뉴 항목, macOS는 바탕화면에 `pyi-doctor.command`를 현재 사용자용으로만 만듭니다. 창 안의 *바탕화면 바로가기 만들기* 버튼도 같습니다.
 
 tkinter로 만든 창이며 탭이 세 개입니다.
 
-**쉬운 빌드** (처음 열리는 탭, 시스템 언어에 따라 한국어·영어, 오른쪽 위 버튼으로 전환): `.py` 파일이나 폴더를 고르고, 프로그램 이름과 창/콘솔 방식을 확인한 뒤 *프로그램 만들기*를 누릅니다. 먼저 빠른 점검을 하고, 실행 테스트에서 빠진 모듈·데이터 파일이 나오면 채워 넣고 다시 빌드합니다(최대 3번). 컴퓨터에 패키지가 없으면 버튼 하나로 pyi-doctor를 실행 중인 파이썬에 pip로 설치하고 다시 빌드합니다. 결과는 나눠 줄 파일(설치 파일, 포터블 zip, exe 하나), 백신 오탐 위험 정도, 다음에 할 일로 쉬운 말로 보여 줍니다.
+**쉬운 빌드** (처음 열리는 탭, 시스템 언어에 따라 한국어·영어, 오른쪽 위 버튼으로 전환): `.py` 파일이나 폴더를 고르고, 설정(프로그램 이름, 아이콘, 버전, 만든 사람/회사, 창/콘솔 방식)을 확인한 뒤 *프로그램 만들기*를 누릅니다. *아이콘 선택...*은 `.ico`, `.png`, `.jpg`를 받아 프로젝트 폴더에 `.ico`를 만듭니다(256x256 이하 정사각형 PNG는 추가 패키지 없이, 그 외 그림은 Pillow가 필요하며 창에서 설치할 수 있음). *설정 저장*은 설정을 고정 `app_id`와 함께 `pyproject.toml`에 저장해, 다음 버전이 설치된 버전을 업그레이드하게 합니다. 먼저 빠른 점검을 하고, 실행 테스트에서 빠진 모듈·데이터 파일이 나오면 채워 넣고 다시 빌드합니다(최대 3번). 컴퓨터에 패키지가 없으면 버튼 하나로 pyi-doctor를 실행 중인 파이썬에 pip로 설치하고 다시 빌드합니다. 결과는 나눠 줄 파일(설치 파일, 포터블 zip, exe 하나), 백신 오탐 위험 정도, 다음에 할 일로 쉬운 말로 보여 줍니다.
 
 ![쉬운 빌드 탭](https://raw.githubusercontent.com/sjw0328/pyi-doctor/main/docs/gui-easy-ko.png)
 
@@ -248,7 +252,9 @@ pyi-doctor diagnose MyApp.exe --no-icon # 기본 아이콘 항목까지 포함
 pyi-doctor smoke MyApp.exe -- --version
 pyi-doctor iss                          # Inno Setup 스크립트만 생성
 pyi-doctor init --write                 # 추정값 + 새 app_id로 [tool.pyi-doctor] 추가
-pyi-doctor gui                          # 데스크톱 창 열기
+pyi-doctor gui                          # 데스크톱 창 열기 (그냥 pyi-doctor도 같음)
+pyi-doctor shortcut                     # 창을 여는 바탕화면 바로가기
+pyi-doctor icon logo.png                # logo.ico 만들기 (PNG는 추가 패키지 없이, JPG 등은 Pillow 필요)
 ```
 
 ## 백신 점수에 대해
@@ -261,7 +267,7 @@ pyi-doctor는 코드를 난독화·암호화하거나 검사를 피하도록 숨
 
 `examples/hello`, Linux x86_64, Python 3.13, PyInstaller 6.22.3 기준(설치 프로그램 단계는 Windows 전용이라 제외): onedir 4.5초, onefile 12.2초, 라이선스·SBOM 0.8초, 스모크 테스트 0.6초, 진단 0.1초 미만, 릴리스 정리 1.5초, **합계 19.7초**.
 
-테스트: 270개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), CI는 Linux·Windows에서 Python 3.9~3.14로 유닛 테스트를, Linux에서 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
+테스트: 282개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), CI는 Linux·Windows에서 Python 3.9~3.14로 유닛 테스트를, Linux에서 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
 
 ## 알려진 한계
 
