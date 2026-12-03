@@ -46,6 +46,8 @@ print(report.ok)
 | 백신 오탐 진단 | PE 파일을 순수 파이썬으로 읽어 흔히 거론되는 위험 요인(UPX, onefile, 버전 정보 없음, 서명 없음, 기본 부트로더, 쓰기+실행 섹션, 악성 도구에도 흔한 모듈(키보드 후킹, 브라우저 쿠키 접근, 화면 캡처), 기본 아이콘)을 점수화. Windows에서는 로컬 Microsoft Defender 명령줄 검사(치료 없이) 가능 |
 | 번들 확인 | 어떤 OS에서 만든 PyInstaller exe든 실행하지 않고 안의 아카이브를 읽어 Python 버전, 진입 스크립트, 포함된 모듈·바이너리·데이터 파일, 큰 항목을 보여 줌. `compare`는 두 빌드의 차이를 보여 줌 |
 | 라이선스·SBOM | PyInstaller TOC 파일에서 포함된 모듈을 찾아 설치된 패키지와 연결하고 `THIRD_PARTY_LICENSES.txt`(exe 옆과 설치 프로그램에도 포함)와 CycloneDX SBOM 작성 |
+| 서명 (선택, 실험 기능) | `--sign`: 설치 프로그램을 만들기 전에 exe에, 그 뒤 설치 프로그램에 서명. Windows는 `signtool`(.pfx, 인증서 저장소, Azure Artifact Signing), 리눅스·맥은 `osslsigncode`(.pfx). 인증서는 사용자가 준비 |
+| VirusTotal (선택) | `scan` / `--virustotal lookup`: SHA-256 해시로 조회해 어떤 엔진이 탐지했는지와 엔진별 오탐 신고처를 보여 줌. `--upload`는 VirusTotal이 모르는 파일을 업로드 |
 | 릴리스 정리 | 파일 수집, `SHA256SUMS.txt`, 리포트, 오탐 신고 문안 작성. 선택 시 GitHub CLI(`gh`)로 GitHub Release에 업로드 |
 
 onedir 빌드만 필수이고, 나머지 단계는 각자 상태를 기록하므로 도구 하나가 없어도(예: Inno Setup) 나머지는 계속 진행됩니다.
@@ -107,7 +109,7 @@ next: add 'requests' to hidden_imports (or check that the package is installed i
 
 ### MCP 서버
 
-`pyi-doctor mcp`는 표준 입출력으로 [Model Context Protocol](https://modelcontextprotocol.io) 서버를 띄웁니다(추가 의존성 없음). 도구: `check`, `build`(`fix`, `write`, `target`, `onefile`), `diagnose`, `inspect`, `compare`, `smoke`, `explain`. `--brief --json`과 같은 압축 JSON을 돌려줍니다.
+`pyi-doctor mcp`는 표준 입출력으로 [Model Context Protocol](https://modelcontextprotocol.io) 서버를 띄웁니다(추가 의존성 없음). 도구: `check`, `build`(`fix`, `write`, `target`, `onefile`), `diagnose`, `inspect`, `compare`, `smoke`, `scan`(VirusTotal, `upload` 없이는 해시만), `explain`. `--brief --json`과 같은 압축 JSON을 돌려줍니다.
 
 ```json
 {"mcpServers": {"pyi-doctor": {"command": "pyi-doctor", "args": ["mcp"]}}}
@@ -123,6 +125,51 @@ Claude Code: `claude mcp add pyi-doctor -- pyi-doctor mcp`. 상대 경로는 서
 | README + `check` + `build` (전체 출력) | 같음 | 29,271자 (약 7,300토큰) |
 
 설정 없는 단일 스크립트의 첫 빌드(`pyi-doctor build`, onedir만)는 5.9초였습니다. 고치고 다시 빌드할 때마다 빌드 한 번이 더해집니다. 시간은 컴퓨터와 앱 크기에 따라 다릅니다.
+
+## GitHub Action
+
+```yaml
+# 앱 저장소의 .github/workflows/build.yml
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest          # 전체 단계: 설치 프로그램, 실행 테스트, Defender 검사
+    steps:
+      - uses: actions/checkout@v7
+      - uses: sjw0328/pyi-doctor@2.1.0
+        with:
+          path: .
+          install: pip install -r requirements.txt
+          # fix: "true"               # 빠진 hidden import·데이터 파일 채워 다시 빌드
+          # target: win               # ubuntu-latest에서 윈도우 exe 크로스 빌드 (실험 기능)
+          # virustotal: lookup        # 환경 변수 VT_API_KEY 필요
+          # sign: "true"              # 환경 변수 PYI_DOCTOR_SIGN_* 필요
+```
+
+릴리스 폴더는 워크플로 아티팩트 `pyi-doctor-release`로 올라가고, 작업 요약(job summary)에 위험 점수와 다음 할 일이 표시됩니다. 출력: `ok`, `release-dir`, `report`, `risk-score`. 이 Action은 있는 그대로(AS IS) 제공되며, 배포 전 결과 파일은 직접 확인해야 합니다.
+
+## VirusTotal과 오탐 신고
+
+```bash
+export VT_API_KEY=...                       # VirusTotal 계정의 무료 API 키
+pyi-doctor scan dist/release/MyApp-1.0.0-setup.exe
+pyi-doctor scan MyApp.exe --upload          # 해시를 모르면 파일 업로드
+pyi-doctor build --virustotal lookup        # 빌드 단계로도 실행; 탐지 결과는 av-submission-notes.txt에 추가
+```
+
+`--upload` 없이는 SHA-256 해시만 보냅니다. 방금 빌드한 파일은 보통 VirusTotal에 없으므로 처음 확인할 때는 `--upload`가 필요합니다. **업로드한 파일은 VirusTotal이 협력사와 공유합니다.** 비공개로 두려는 소프트웨어는 올리지 마세요. 공개 API는 분당 4회로 제한됩니다. 결과는 제3자 엔진의 판정이며 시간이 지나면 바뀔 수 있고, 탐지가 없다고 안전하거나 앞으로 탐지되지 않는다는 뜻은 아닙니다. 엔진별 오탐 신고처는 VirusTotal의 연락처 목록에서 가져왔으며, 실제 신고는 사용자가 합니다. `--fail-on-detection`을 주면 탐지가 있을 때 종료 코드 1(CI용).
+
+## 서명 (실험 기능)
+
+```bash
+export PYI_DOCTOR_SIGN_PASSWORD=...                     # .pfx 비밀번호 (명령줄 옵션으로는 받지 않음)
+pyi-doctor build --sign --sign-pfx cert.pfx             # Windows: signtool, 리눅스·맥: osslsigncode
+pyi-doctor build --sign --sign-thumbprint 1A2B...       # Windows 인증서 저장소
+pyi-doctor build --sign --sign-dlib Azure.CodeSigning.Dlib.dll --sign-metadata metadata.json  # Azure Artifact Signing
+pyi-doctor sign MyApp.exe --sign-pfx cert.pfx           # 이미 있는 파일에 서명
+```
+
+같은 설정을 `PYI_DOCTOR_SIGN_PFX`, `PYI_DOCTOR_SIGN_THUMBPRINT`, `PYI_DOCTOR_SIGN_DLIB`, `PYI_DOCTOR_SIGN_METADATA`, `PYI_DOCTOR_SIGN_TIMESTAMP`(기본 `http://timestamp.digicert.com`, `none`이면 타임스탬프 없음)로 줄 수 있습니다. pyi-doctor는 서명 도구를 실행할 뿐 인증서를 제공하지 않으며, 서명이 백신의 허용을 보장하지 않습니다. signtool에 .pfx를 쓸 때 비밀번호는 `/p`로 전달되어 signtool이 도는 동안 같은 PC의 다른 프로세스가 볼 수 있습니다. pyi-doctor 자체 출력에서는 지웁니다.
 
 ## 빌드 내용 확인·비교
 
@@ -208,6 +255,9 @@ pyi-doctor build --json                 # 결과 + 구조화된 action을 JSON�
 pyi-doctor diagnose MyApp.exe           # 아무 exe나 점수화
 pyi-doctor inspect dist/portable/MyApp  # 포함된 모듈·바이너리·크기
 pyi-doctor compare old.exe new.exe      # 두 빌드 비교
+pyi-doctor scan MyApp.exe [--upload]    # VirusTotal 결과 (VT_API_KEY)
+pyi-doctor sign MyApp.exe --sign-pfx cert.pfx   # Authenticode 서명 (실험 기능)
+pyi-doctor build --sign --virustotal lookup     # 서명·VirusTotal을 빌드 단계로
 pyi-doctor explain stock_bootloader     # 요인·action·점검 키 설명
 pyi-doctor mcp                          # AI 에이전트용 MCP 서버
 pyi-doctor diagnose MyApp.exe --no-icon # 기본 아이콘 항목까지 포함
@@ -221,13 +271,13 @@ pyi-doctor gui                          # 데스크톱 창 열기
 
 점수는 PyInstaller 실행 파일의 휴리스틱 탐지에 영향을 준다고 흔히 알려진 요인에 고정 가중치(UPX 30, onefile 20, 버전 정보 없음 15, 서명 없음 15, 기본 부트로더 10, 쓰기+실행 섹션 10, 악성 도구에도 흔한 모듈 10, 기본 아이콘 5)를 더한 값입니다. 모듈 요인은 `pynput`, `keyboard`, `browser_cookie3`, `win32crypt`, `mss` 같은 모듈을 보며, 정상 앱도 쓰는 모듈이고 검사기가 고려할 수 있다는 뜻일 뿐입니다. 자신의 빌드끼리 비교하는 용도이며, Microsoft Defender나 다른 제품의 판정을 예측하지 않습니다. 점수가 낮아도 탐지될 수 있습니다.
 
-pyi-doctor는 코드를 난독화·암호화하거나 검사를 피하도록 숨기지 않습니다. 버전 정보, 패커 미사용, onedir 구성, 서명 안내 같은 일반적인 배포 관행을 적용하고 오탐 신고 준비를 돕습니다. 신뢰할 수 있는 인증 기관의 코드 서명이 일반적으로 가장 효과적인 방법이며, 이는 이 도구의 범위 밖입니다.
+pyi-doctor는 코드를 난독화·암호화하거나 검사를 피하도록 숨기지 않습니다. 버전 정보, 패커 미사용, onedir 구성, 서명 안내 같은 일반적인 배포 관행을 적용하고 오탐 신고 준비를 돕습니다. 신뢰할 수 있는 인증 기관의 코드 서명이 일반적으로 가장 효과적인 방법입니다. `--sign`은 사용자의 인증서로 서명 도구를 실행할 뿐이며, 인증서 발급은 이 도구의 범위 밖입니다.
 
 ## 측정값 (동봉 예제)
 
 `examples/hello`, Linux x86_64, Python 3.13, PyInstaller 6.22.3 기준(설치 프로그램 단계는 Windows 전용이라 제외): onedir 4.5초, onefile 12.2초, 라이선스·SBOM 0.8초, 스모크 테스트 0.6초, 진단 0.1초 미만, 릴리스 정리 1.5초, **합계 19.7초**.
 
-테스트: 245개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), CI는 Linux·Windows에서 Python 3.9~3.14로 유닛 테스트를, Linux에서 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
+테스트: 262개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), CI는 Linux·Windows에서 Python 3.9~3.14로 유닛 테스트를, Linux에서 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
 
 ## 알려진 한계
 
@@ -237,14 +287,16 @@ pyi-doctor는 코드를 난독화·암호화하거나 검사를 피하도록 숨
 - 라이선스 고지는 패키지 메타데이터에서 만들며 메타데이터가 없거나 틀릴 수 있고, 동적으로 불러오는 패키지는 빠질 수 있습니다. 생성된 파일을 검토해야 합니다.
 - `--fix`는 실행 테스트의 오류 메시지를 보고 `hidden_imports`(빌드 환경에 설치된 모듈)와 `add_data`(프로젝트 폴더에 있는 파일)만 추가하며 코드는 고치지 않습니다. 작업 폴더 기준으로 여는 파일은 알려 주기만 합니다. 추가된 설정을 검토해야 합니다.
 - `inspect`는 PyInstaller 4.x~6.x 아카이브를 읽으며 다른 형식은 읽을 수 없다고 표시합니다. 악성 도구에도 흔한 모듈 목록은 짧은 고정 목록이며, 목록에 없다고 검사기 판정이 달라진다는 뜻은 아닙니다.
-- PyInstaller만 지원합니다(Nuitka·cx_Freeze 미지원). 코드 서명·자동 업데이트 기능은 없습니다.
+- PyInstaller만 지원합니다(Nuitka·cx_Freeze 미지원). 자동 업데이트 기능은 없습니다.
+- 서명은 실험 기능입니다. osslsigncode와 자체 서명 인증서로 확인했고, signtool·Azure Artifact Signing은 Microsoft 문서대로 인자를 넘기며 인증서 환경에 따라 결과가 다릅니다.
+- VirusTotal 조회는 제3자 서비스와 그 API 제한·약관에 따르며, 결과는 빌드 후에도 바뀔 수 있습니다.
 - 윈도우 크로스 빌드(`--target win`)는 실험 기능입니다. 위 범위만 다루고, 모든 PyInstaller hook을 확인한 것이 아니며, exe를 실행해 보지 않습니다. python.org·PyPI 다운로드는 HTTPS 외 서명 검증을 하지 않습니다.
 
 ## 고지
 
 pyi-doctor는 규칙 기반이라 문제를 놓치거나 없는 문제를 보고할 수 있습니다. 리포트는 참고용이며 직접 하는 테스트, 라이선스 검토, 관련 법령상 의무를 대신하지 않습니다. 결과 확인과 라이선스·법령 준수 책임은 사용자에게 있습니다. 이 소프트웨어는 MIT License에 따라 어떠한 보증도 없이 "있는 그대로(AS IS)" 제공됩니다.
 
-pyi-doctor는 독립 프로젝트이며 PyInstaller 프로젝트, Jordan Russell / Inno Setup, Microsoft, GitHub와 관련이 없고 이들의 보증을 받지 않았습니다. 각 제품명은 해당 소유자의 상표입니다.
+pyi-doctor는 독립 프로젝트이며 PyInstaller 프로젝트, Jordan Russell / Inno Setup, Microsoft, GitHub, VirusTotal, 각 백신 회사와 관련이 없고 이들의 보증을 받지 않았습니다. 각 제품명은 해당 소유자의 상표입니다.
 
 ## 라이선스
 

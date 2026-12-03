@@ -32,6 +32,9 @@ KINDS = {
     "installer_failed": "the Inno Setup compile failed",
     "antivirus_risk": "an antivirus false-positive risk factor",
     "defender_detection": "Microsoft Defender flagged a file",
+    "virustotal_detection": "VirusTotal engines flagged a file",
+    "virustotal_error": "the VirusTotal lookup did not finish",
+    "sign_failed": "code signing failed",
     "license_unknown": "license metadata missing",
     "set_app_id": "set a fixed app_id",
     "save_settings": "save guessed settings",
@@ -207,6 +210,21 @@ def actions_for(report, project=None) -> List["Action"]:
             if r.get("defender", {}).get("status") == "detected":
                 add(Action("defender_detection",
                            "Defender flagged a file: submit it with the text in av-submission-notes.txt"))
+    sg = report.step("sign")
+    if sg and sg.status == "failed":
+        add(Action("sign_failed", f"signing failed: {sg.message}; check the certificate settings "
+                                  "(PYI_DOCTOR_SIGN_* variables) and the signing tool", value=sg.message))
+    vt = report.step("virustotal")
+    if vt and vt.data.get("results"):
+        for r in vt.data["results"]:
+            name = Path(r["path"]).name
+            if r.get("detections"):
+                engines = ", ".join(d["engine"] for d in r["detections"][:5])
+                add(Action("virustotal_detection", f"{name}: {r['flagged']}/{r['engines']} VirusTotal engines "
+                                                   f"({engines}); report false positives with the pages in "
+                                                   "av-submission-notes.txt", value=r.get("link")))
+            elif r.get("status") in ("error", "no_key"):
+                add(Action("virustotal_error", f"{name}: VirusTotal {r['status']}: {r.get('message')}"))
     lic = report.step("licenses")
     if lic and lic.status == "warning":
         add(Action("license_unknown", "some bundled packages have no license metadata; check THIRD_PARTY_LICENSES.txt"))

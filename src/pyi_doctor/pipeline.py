@@ -1,7 +1,8 @@
 """``build_all``: the full pipeline in one call.
 
 Order: portable (onedir) -> onefile (optional) -> licenses -> SBOM -> smoke
-test -> installer -> antivirus diagnosis -> release folder + report.
+test -> signing (optional) -> installer (signed too) -> antivirus diagnosis ->
+VirusTotal (optional) -> release folder + report.
 
 Only the onedir build is fatal; every later step records its own status so
 one missing tool (for example Inno Setup) does not stop the rest.
@@ -71,6 +72,8 @@ def build_all(
     requirements: Optional[List[str]] = None,
     python_version: Optional[str] = None,
     inno_download: Optional[bool] = None,
+    sign=None,
+    virustotal: Optional[str] = None,
     log: Optional[Logger] = None,
 ) -> Report:
     """Run every step and return a :class:`Report` (also written to ``<output>/release``).
@@ -80,7 +83,15 @@ def build_all(
     ``inno_download``: when Inno Setup is not installed on Windows, download the
     pinned version into the cache first (default: on unless
     ``PYI_DOCTOR_NO_INNO_DOWNLOAD`` is set; ``False`` turns it off).
+    ``sign``: a :class:`pyi_doctor.signing.SignConfig` to sign the exe files
+    (before the installer is compiled) and the installer (experimental).
+    ``virustotal``: ``"lookup"`` checks the release files' hashes on VirusTotal,
+    ``"upload"`` also sends unknown files (shared with VirusTotal partners).
     """
+    if virustotal not in (None, "lookup", "upload"):
+        raise PyiDoctorError(f"unknown virustotal mode {virustotal!r}; use 'lookup' or 'upload'")
+    if sign is not None:
+        sign.validate()
     say: Logger = log or (lambda msg: None)
     if target not in (None, "native", "win"):
         raise PyiDoctorError(f"unknown target {target!r}; use 'native' or 'win'")
@@ -201,7 +212,29 @@ def build_all(
     else:
         record("smoke", "skipped", "disabled", 0.0)
 
-    # 6. installer
+    # 6. signing (exe files; the installer is signed after it is compiled)
+    signed: List[dict] = []
+    sign_seconds = 0.0
+
+    def do_sign(paths: List[Path]) -> None:
+        nonlocal sign_seconds
+        from .signing import sign as sign_files
+
+        with _Timer() as st:
+            try:
+                for r in sign_files(paths, sign):
+                    signed.append(r.to_dict())
+                    say(f"          sign {Path(r.path).name}: {r.message}")
+            except (PyiDoctorError, ToolNotFoundError) as exc:
+                signed.extend({"path": str(x), "ok": False, "message": str(exc).splitlines()[0]} for x in paths)
+        sign_seconds += st.seconds
+
+    sign_windows = sys.platform == "win32" or cross
+    if sign is not None and sign_windows:
+        say("Signing ...")
+        do_sign([a.path for a in artifacts if a.kind in ("onedir", "onefile")])
+
+    # 7. installer
     if installer and cross:
         with _Timer() as t:
             iss = inst_mod.write_iss_relative(project, onedir.folder)
@@ -226,13 +259,23 @@ def build_all(
                     inst = inst_mod.compile_iss(project, iss, iscc)
                     artifacts.append(inst)
                     status, msg = "ok", str(inst.path)
+                    if sign is not None and sign_windows:
+                        do_sign([inst.path])
                 except (PyiDoctorError, ToolNotFoundError) as exc:
                     status, msg = "failed", str(exc).splitlines()[0]
         record("installer", status, msg, t.seconds, iss=str(iss))
     else:
         record("installer", "skipped", "disabled", 0.0)
+    if sign is not None and not sign_windows:
+        record("sign", "skipped", "Authenticode signing applies to Windows builds", 0.0)
+    elif sign is not None:
+        bad = [s_ for s_ in signed if not s_["ok"]]
+        msg = f"{len(signed) - len(bad)}/{len(signed)} file(s) signed ({sign.method})"
+        if bad:
+            msg += f"; {bad[0]['message']}"
+        record("sign", "failed" if bad else "ok", msg, sign_seconds, files=signed)
 
-    # 7. diagnosis
+    # 8. diagnosis
     if diagnose:
         results = []
         with _Timer() as t:
@@ -252,9 +295,28 @@ def build_all(
     else:
         record("diagnose", "skipped", "disabled", 0.0)
 
-    files = _finish(project, report, artifacts, extra_release, release_dir, say, cross=cross)
+    # 9. VirusTotal (opt-in)
+    vt_results = []
+    if virustotal:
+        from . import virustotal as vt
 
-    # 8. GitHub upload (opt-in)
+        with _Timer() as t:
+            for a in artifacts:
+                say(f"VirusTotal {a.path.name} ...")
+                vt_results.append(vt.scan(a.path, upload=virustotal == "upload"))
+        flagged = [r for r in vt_results if r.flagged]
+        errors = [r for r in vt_results if r.status in ("error", "no_key")]
+        parts = [f"{Path(r.path).name}: " + (f"{r.flagged}/{r.engines}" if r.status in ("found", "uploaded")
+                                              else r.status) for r in vt_results]
+        msg = "; ".join(parts) or "no files"
+        if errors:
+            msg += f" ({errors[0].message})"
+        record("virustotal", "warning" if flagged or errors else "ok", msg, t.seconds,
+               results=[r.to_dict() for r in vt_results])
+
+    files = _finish(project, report, artifacts, extra_release, release_dir, say, cross=cross, vt_results=vt_results)
+
+    # 10. GitHub upload (opt-in)
     if github_tag:
         with _Timer() as t:
             try:
@@ -269,7 +331,7 @@ def build_all(
 
 
 def _finish(project: Project, report: Report, artifacts: List[Artifact], extra: List[Path], release_dir: bool, say: Logger,
-            cross: bool = False) -> List[Path]:
+            cross: bool = False, vt_results=None) -> List[Path]:
     report.artifacts = [a.to_dict() for a in artifacts]
     files: List[Path] = []
     if release_dir and artifacts:
@@ -277,7 +339,12 @@ def _finish(project: Project, report: Report, artifacts: List[Artifact], extra: 
             files = release.collect(project, artifacts, extra, tag="win64" if cross else None)
             notes = project.release_path / "av-submission-notes.txt"
             exe_files = [f for f in files if f.suffix.lower() in (".exe", ".zip", "")]
-            notes.write_text(submission_notes(report.project, release.file_entries(exe_files), report.environment), encoding="utf-8")
+            text = submission_notes(report.project, release.file_entries(exe_files), report.environment)
+            if vt_results and any(r.detections for r in vt_results):
+                from .virustotal import notes_section
+
+                text += notes_section(vt_results)
+            notes.write_text(text, encoding="utf-8")
             files.append(notes)
         report.steps.append(Step("release", "ok", str(project.release_path), t.seconds, {"files": [f.name for f in files]}))
         say(f"[OK     ] release: {project.release_path}")

@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.1.0 - 2026-12-03
+
+GitHub Action
+
+- `action.yml`: `uses: sjw0328/pyi-doctor@2.1.0` installs the pyi-doctor version of the tag, runs `build --json`, uploads the release folder as a workflow artifact and writes risk scores and next steps to the job summary. Inputs `path`, `target`, `python-version`, `pyi-doctor-version` (`none` = already installed), `install`, `fix`, `args`, `sign`, `virustotal`, `upload-artifact`, `fail-on-error`; outputs `ok`, `release-dir`, `report`, `risk-score`.
+
+VirusTotal
+
+- `pyi-doctor scan FILE...` (library: `scan_virustotal()`, `pyi_doctor.virustotal`): looks up files by SHA-256 hash with the VirusTotal API (key from `VT_API_KEY` / `VIRUSTOTAL_API_KEY`) and lists the engines that flag them, each with a false-positive page from VirusTotal's contact list. `--upload` sends files VirusTotal does not know (up to 32 MB) and waits for the analysis (`--wait`); `--fail-on-detection` exits with 1 when any engine flags a file. No new dependency (urllib).
+- `build --virustotal lookup|upload` (library: `build_all(..., virustotal=...)`): new `virustotal` step after the diagnosis; detections are added to `report.md` and `av-submission-notes.txt`. New action kinds `virustotal_detection`, `virustotal_error`.
+- MCP tool `scan` (hash only unless `upload=true`).
+
+Signing (experimental)
+
+- `pyi-doctor sign FILE...` and `build --sign` (library: `sign_files()`, `pyi_doctor.signing.SignConfig`): Authenticode signing with `signtool` on Windows (.pfx, certificate store thumbprint, Azure Artifact Signing dlib + metadata) or `osslsigncode` on Linux/macOS (.pfx, also for `--target win`). In `build` the exe files are signed before the installer is compiled and the installer afterwards; new `sign` step and action kind `sign_failed`. The .pfx password is read only from `PYI_DOCTOR_SIGN_PASSWORD`; other settings from `--sign-*` options or `PYI_DOCTOR_SIGN_*` variables. `--timestamp-url none` turns timestamping off.
+
+CI
+
+- New `action` job runs `action.yml` on Windows (native) and Linux (`target: win`).
+
 ## 2.0.0 - 2026-11-29
 
 No breaking changes to the library API or settings; the major version marks the new AI-agent interface. Risk scores can be higher than in 1.x because of the two new factors.

@@ -123,6 +123,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         github_tag=args.github_release,
         github_repo=args.github_repo,
         inno_download=False if args.no_inno_download else None,
+        sign=_sign_config(args) if args.sign else None,
+        virustotal=args.virustotal,
     )
     applied = []
     if args.fix:
@@ -165,6 +167,61 @@ def cmd_build(args: argparse.Namespace) -> int:
         if folder.is_dir():
             open_folder(folder)
     return 0 if report.ok else 1
+
+
+def _sign_config(args: argparse.Namespace):
+    from .signing import SignConfig
+
+    cfg = SignConfig.from_env(pfx=args.sign_pfx, thumbprint=args.sign_thumbprint, dlib=args.sign_dlib,
+                              metadata=args.sign_metadata, timestamp_url=args.timestamp_url)
+    cfg.validate()
+    return cfg
+
+
+def _add_sign_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--sign-pfx", metavar="FILE", help=".pfx certificate (password from PYI_DOCTOR_SIGN_PASSWORD)")
+    p.add_argument("--sign-thumbprint", metavar="SHA1", help="certificate in the Windows certificate store")
+    p.add_argument("--sign-dlib", metavar="DLL", help="Azure Artifact Signing: Azure.CodeSigning.Dlib.dll")
+    p.add_argument("--sign-metadata", metavar="JSON", help="Azure Artifact Signing: metadata.json")
+    p.add_argument("--timestamp-url", metavar="URL", help="RFC 3161 timestamp server ('none' = no timestamp)")
+
+
+def cmd_scan(args: argparse.Namespace) -> int:
+    from . import virustotal as vt
+
+    brief = _brief(args)
+    results = []
+    for path in args.files:
+        p = Path(path)
+        if not p.is_file():
+            print(f"{p}: not found", file=sys.stderr)
+            return 2
+        results.append(vt.scan(p, upload=args.upload, wait=args.wait))
+    if args.json:
+        print(_dumps([r.brief_dict() if brief else r.to_dict() for r in results], brief))
+    else:
+        for r in results:
+            print("\n".join(vt.scan_lines(r, brief=brief)))
+    if any(r.status in ("error", "no_key") for r in results):
+        return 1
+    return 1 if args.fail_on_detection and any(r.flagged for r in results) else 0
+
+
+def cmd_sign(args: argparse.Namespace) -> int:
+    from .signing import sign
+
+    files = [Path(f) for f in args.files]
+    for f in files:
+        if not f.is_file():
+            print(f"{f}: not found", file=sys.stderr)
+            return 2
+    results = sign(files, _sign_config(args))
+    if args.json:
+        print(_dumps([r.to_dict() for r in results], _brief(args)))
+    else:
+        for r in results:
+            print(f"{'signed' if r.ok else 'FAILED'}: {r.path}" + ("" if r.ok else f" - {r.message}"))
+    return 0 if all(r.ok for r in results) else 1
 
 
 def _save_fixes(args: argparse.Namespace, project: Project, applied) -> Path:
@@ -366,7 +423,7 @@ pyi-doctor quick reference (short output: --brief, auto-on for AI agents; PYI_DO
   pyi-doctor diagnose X.exe --json    AV risk factors (brief JSON: score, level, factor keys)
   pyi-doctor inspect X.exe            bundled modules, binaries, sizes (no run; any OS)
   pyi-doctor compare OLD.exe NEW.exe  size / module / risk changes between builds
-  pyi-doctor smoke X.exe              start test only;  pyi-doctor explain KEY   meaning of a key
+  pyi-doctor smoke|scan|sign X.exe    start test | VirusTotal (VT_API_KEY) | signing;  explain KEY
   pyi-doctor mcp                      MCP server (stdio) with the same tools
 PATH = entry .py, project folder or pyproject.toml; without [tool.pyi-doctor] settings are guessed.
 build --json: 'actions' = [{kind, text, key, value, auto}]; apply key/value to [tool.pyi-doctor], rebuild.
@@ -421,6 +478,12 @@ def make_parser() -> argparse.ArgumentParser:
                         "add it and rebuild (see --max-rounds, --write)")
     b.add_argument("--max-rounds", type=int, default=4, metavar="N", help="--fix: at most N builds (default: %(default)s)")
     b.add_argument("--write", action="store_true", help="--fix: save the added hidden_imports / add_data to pyproject.toml")
+    b.add_argument("--sign", action="store_true",
+                   help="sign the exe files and installer (experimental; see --sign-pfx / PYI_DOCTOR_SIGN_*)")
+    _add_sign_args(b)
+    b.add_argument("--virustotal", choices=["lookup", "upload"],
+                   help="check the built files on VirusTotal (VT_API_KEY); 'upload' sends unknown files, "
+                        "which VirusTotal shares with its partners")
     b.add_argument("--json", action="store_true",
                    help="print the result as JSON (steps, risk, actions with setting + value); log goes to stderr")
     b.add_argument("-q", "--quiet", action="store_true")
@@ -454,6 +517,29 @@ def make_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true")
     _add_brief(s)
     s.set_defaults(func=cmd_smoke)
+
+    sc = sub.add_parser("scan", help="look up files on VirusTotal (hash only unless --upload)",
+                        description="Needs a VirusTotal API key in VT_API_KEY. Without --upload only the SHA-256 "
+                                    "hash is sent. Uploaded files are shared by VirusTotal with its partners. "
+                                    "Results come from third-party engines and can change.")
+    sc.add_argument("files", nargs="+")
+    sc.add_argument("--upload", action="store_true", help="upload files VirusTotal does not know (max 32 MB)")
+    sc.add_argument("--wait", type=float, default=300.0, metavar="SECONDS",
+                    help="--upload: wait this long for the analysis (default: %(default)s; 0 = do not wait)")
+    sc.add_argument("--fail-on-detection", action="store_true", help="exit 1 when any engine flags a file")
+    sc.add_argument("--json", action="store_true")
+    _add_brief(sc)
+    sc.set_defaults(func=cmd_scan)
+
+    sg = sub.add_parser("sign", help="sign exe files with Authenticode (signtool / osslsigncode, experimental)",
+                        description="Windows: signtool with a .pfx, a certificate store thumbprint or Azure "
+                                    "Artifact Signing. Linux/macOS: osslsigncode with a .pfx. The .pfx password "
+                                    "is read from PYI_DOCTOR_SIGN_PASSWORD.")
+    sg.add_argument("files", nargs="+")
+    _add_sign_args(sg)
+    sg.add_argument("--json", action="store_true")
+    _add_brief(sg)
+    sg.set_defaults(func=cmd_sign)
 
     i = sub.add_parser("iss", help="write the Inno Setup script only")
     _add_project_args(i)
@@ -489,7 +575,7 @@ def make_parser() -> argparse.ArgumentParser:
 
     m = sub.add_parser("mcp", help="run as an MCP server on stdin/stdout (for AI agents)",
                        description="Model Context Protocol server with the tools check, build, diagnose, inspect, "
-                                   "compare, smoke and explain. Example client config: "
+                                   "compare, smoke, scan and explain. Example client config: "
                                    '{"command": "pyi-doctor", "args": ["mcp"]}')
     m.set_defaults(func=cmd_mcp)
 

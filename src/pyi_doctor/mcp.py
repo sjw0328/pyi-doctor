@@ -32,7 +32,8 @@ INSTRUCTIONS = (
     "false-positive risk factors and lists bundled licenses. Typical flow: check -> build (fix=true adds missing "
     "hidden imports / data files and rebuilds; write=true keeps them in pyproject.toml) -> read 'actions'. "
     "'path' is an entry .py, project folder or pyproject.toml (default: server working folder); settings are "
-    "guessed when there is no [tool.pyi-doctor]. inspect/diagnose/compare read existing exe files."
+    "guessed when there is no [tool.pyi-doctor]. inspect/diagnose/compare read existing exe files; scan looks "
+    "them up on VirusTotal."
 )
 
 _S = {"type": "string"}
@@ -89,6 +90,15 @@ TOOLS = [
                        "modules, files and DLL errors.",
         "inputSchema": {"type": "object", "required": ["file"], "properties": {
             "file": _S, "args": {"type": "array", "items": _S}, "timeout": {"type": "number"}}},
+    },
+    {
+        "name": "scan",
+        "description": "VirusTotal result for an exe (needs VT_API_KEY in the server environment). Sends only the "
+                       "SHA-256 hash unless upload=true; only upload when the user agreed, because VirusTotal "
+                       "shares uploaded files with its partners. Returns flagged/engines, detections, link.",
+        "inputSchema": {"type": "object", "required": ["file"], "properties": {
+            "file": _S, "upload": {**_B, "description": "upload when the hash is unknown (max 32 MB)"},
+            "wait": {"type": "number", "description": "seconds to wait for an upload's analysis (default 120)"}}},
     },
     {
         "name": "explain",
@@ -202,6 +212,16 @@ def tool_smoke(args: Dict[str, Any]) -> Dict[str, Any]:
     return d
 
 
+def tool_scan(args: Dict[str, Any]) -> Dict[str, Any]:
+    from . import virustotal as vt
+
+    r = vt.scan(_need_file(args), upload=bool(args.get("upload")), wait=float(args.get("wait") or 120))
+    out = r.brief_dict()
+    if r.detections:
+        out["contacts"] = {d.engine: d.contact for d in r.detections}
+    return out
+
+
 def tool_explain(args: Dict[str, Any]) -> Dict[str, Any]:
     from .explain import explain, topics
 
@@ -214,7 +234,7 @@ def tool_explain(args: Dict[str, Any]) -> Dict[str, Any]:
 
 HANDLERS: Dict[str, Callable[[Dict[str, Any]], Dict[str, Any]]] = {
     "check": tool_check, "build": tool_build, "diagnose": tool_diagnose, "inspect": tool_inspect,
-    "compare": tool_compare, "smoke": tool_smoke, "explain": tool_explain,
+    "compare": tool_compare, "smoke": tool_smoke, "scan": tool_scan, "explain": tool_explain,
 }
 
 

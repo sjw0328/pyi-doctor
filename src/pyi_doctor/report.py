@@ -98,6 +98,18 @@ class Report:
                     big = ", ".join(b.get("largest") or []) or "-"
                     lines.append(f"- contents: {b.get('modules')} modules, {b.get('binaries')} binaries, "
                                  f"{b.get('datas')} data files; largest: {big}")
+        vt = self.step("virustotal")
+        if vt and vt.data.get("results"):
+            lines += ["", "## VirusTotal", ""]
+            lines.append("Results from third-party engines at the time of the build; they can change.")
+            for r in vt.data["results"]:
+                name = Path(r["path"]).name
+                if r["status"] in ("found", "uploaded"):
+                    lines.append(f"- {name}: {r['flagged']}/{r['engines']} engines flag it ({r['link']})")
+                    for d in r.get("detections") or []:
+                        lines.append(f"  - {d['engine']}: {d['result']} - false positive: {d['contact']}")
+                else:
+                    lines.append(f"- {name}: {r['status']} {r.get('message', '')}".rstrip())
         port = self.step("portable")
         if port and port.data.get("reasons"):
             lines += ["", "## Cross build stopped", "", "Build these on Windows instead:", ""]

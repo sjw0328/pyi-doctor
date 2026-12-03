@@ -17,6 +17,7 @@ pyi-doctor build main.py        # no config needed: entry, name, icon, window/co
 pyi-doctor build --fix --write  # add missing hidden_imports / add_data found by the start test, rebuild, save
 pyi-doctor diagnose MyApp.exe
 pyi-doctor inspect MyApp.exe    # what the exe bundles, read without running it
+pyi-doctor scan MyApp.exe       # VirusTotal result + where to report each false positive
 ```
 
 ```python
@@ -50,6 +51,8 @@ dist/release/
 | Antivirus diagnosis | Reads the PE file (pure Python) and scores commonly cited risk factors: UPX sections, onefile, missing version resource, no signature, prebuilt bootloader, writable+executable sections, bundled modules that are also common in malicious tools (keyboard hooks, browser cookie access, screen capture), default icon. On Windows it can also scan with the local Microsoft Defender CLI (no remediation). |
 | Bundle inspection | Reads the archive inside any PyInstaller exe (Windows, Linux or macOS build) without running it: Python version, entry scripts, bundled modules, binaries, data files, largest parts. `compare` shows what changed between two builds. |
 | Licenses + SBOM | Maps bundled modules (from PyInstaller's TOC files) to installed distributions and writes `THIRD_PARTY_LICENSES.txt` (also placed next to the exe and inside the installer) and a CycloneDX SBOM. |
+| Signing (optional, experimental) | `--sign`: signs the exe files before the installer is compiled, then the installer, with `signtool` (Windows: .pfx, certificate store or Azure Artifact Signing) or `osslsigncode` (Linux/macOS: .pfx). You bring the certificate. |
+| VirusTotal (optional) | `scan` / `--virustotal lookup`: looks up the files by SHA-256 hash and lists which engines flag them, each with its false-positive page. `--upload` sends unknown files. |
 | Release folder | Collects the files, writes `SHA256SUMS.txt`, a report and false-positive submission notes. Optional upload to a GitHub release through the GitHub CLI (`gh`). |
 
 Only the onedir build is required to succeed; every other step records its own status, so a missing tool (for example Inno Setup) does not stop the rest.
@@ -117,7 +120,7 @@ On the example above the build output went from 2,155 to 703 characters.
 
 ### MCP server
 
-`pyi-doctor mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin/stdout (no extra dependency). Tools: `check`, `build` (with `fix`, `write`, `target`, `onefile`), `diagnose`, `inspect`, `compare`, `smoke`, `explain`. They return the same compact JSON as `--brief --json`.
+`pyi-doctor mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin/stdout (no extra dependency). Tools: `check`, `build` (with `fix`, `write`, `target`, `onefile`), `diagnose`, `inspect`, `compare`, `smoke`, `scan` (VirusTotal; hash only unless `upload`), `explain`. They return the same compact JSON as `--brief --json`.
 
 ```json
 {"mcpServers": {"pyi-doctor": {"command": "pyi-doctor", "args": ["mcp"]}}}
@@ -171,6 +174,59 @@ Scope. The build stops before writing files, with a list of reasons, when any of
 Checked on Linux with Python 3.13 (the end-to-end test also passes on 3.12): stdlib (ssl, sqlite3, ctypes), requests, PyYAML (C extension), click, rich, tqdm, colorama, charset-normalizer (mypyc), Pillow, pydantic 2 (Rust extension), psutil, orjson and pywin32 built and ran under Wine 9 in onedir and onefile mode; numpy built, but could not be run under Wine 9. Other packages are untested. Results on real Windows can differ, so start the exe on Windows before distributing it.
 
 Settings: `requirements` (defaults to `[project].dependencies`), `-r FILE`, `--python-version X.Y.Z` (must match the build Python's X.Y). `pyinstaller_args` and PNG icons are not supported by the cross build.
+
+## GitHub Action
+
+```yaml
+# .github/workflows/build.yml in your app's repository
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest          # full pipeline: installer, start test, Defender scan
+    steps:
+      - uses: actions/checkout@v7
+      - uses: sjw0328/pyi-doctor@2.1.0
+        with:
+          path: .                     # entry .py, project folder or pyproject.toml
+          install: pip install -r requirements.txt
+          # fix: "true"               # add missing hidden imports / data files and rebuild
+          # target: win               # on ubuntu-latest: Windows exe cross build (experimental)
+          # virustotal: lookup        # needs env VT_API_KEY
+          # sign: "true"              # needs env PYI_DOCTOR_SIGN_* (see Signing)
+```
+
+The release folder is uploaded as the workflow artifact `pyi-doctor-release`, and the job summary lists risk scores and next steps. Outputs: `ok`, `release-dir`, `report`, `risk-score`. Inputs: `path`, `target`, `python-version` (default 3.12), `pyi-doctor-version` (default: the action's tag), `install`, `fix`, `args` (extra `build` options), `sign`, `virustotal`, `upload-artifact`, `fail-on-error`. The action is provided AS IS; check the files before you publish them.
+
+## VirusTotal and false-positive reports
+
+```bash
+export VT_API_KEY=...                       # free key from your VirusTotal account
+pyi-doctor scan dist/release/MyApp-1.0.0-setup.exe
+pyi-doctor scan MyApp.exe --upload          # send the file when VirusTotal does not know its hash
+pyi-doctor build --virustotal lookup        # also as a build step; detections go into av-submission-notes.txt
+```
+
+```
+MyApp.exe: 2/72 engines flag it  (https://www.virustotal.com/gui/file/...)
+  - Microsoft: Trojan:Win32/Wacatac.B!ml
+    false positive: https://www.microsoft.com/en-us/wdsi/filesubmission
+  - SomeEngine: Gen.Python
+    false positive: https://docs.virustotal.com/docs/false-positive-contacts
+```
+
+Without `--upload` only the SHA-256 hash is sent. A freshly built file is usually unknown to VirusTotal, so a first check needs `--upload`. **Uploaded files are shared by VirusTotal with its partners**; do not upload software you want to keep private. The public API allows 4 requests per minute. Results come from third-party engines and change over time; a clean result does not mean that a file is safe or will not be flagged later. The false-positive pages come from VirusTotal's contact list; submitting is up to you. `--fail-on-detection` makes `scan` exit with 1 when any engine flags a file (for CI).
+
+## Signing (experimental)
+
+```bash
+export PYI_DOCTOR_SIGN_PASSWORD=...                     # .pfx password (never on the command line)
+pyi-doctor build --sign --sign-pfx cert.pfx             # Windows: signtool; Linux/macOS: osslsigncode
+pyi-doctor build --sign --sign-thumbprint 1A2B...       # Windows certificate store
+pyi-doctor build --sign --sign-dlib Azure.CodeSigning.Dlib.dll --sign-metadata metadata.json  # Azure Artifact Signing
+pyi-doctor sign MyApp.exe --sign-pfx cert.pfx           # sign existing files
+```
+
+The same settings can come from `PYI_DOCTOR_SIGN_PFX`, `PYI_DOCTOR_SIGN_THUMBPRINT`, `PYI_DOCTOR_SIGN_DLIB`, `PYI_DOCTOR_SIGN_METADATA` and `PYI_DOCTOR_SIGN_TIMESTAMP` (default `http://timestamp.digicert.com`; `none` turns timestamping off). pyi-doctor only runs the signing tool: it does not provide certificates, and a signature does not guarantee that antivirus products accept a file. In `build`, the exe files are signed before the installer is compiled, so the installer carries signed files; the installer is signed afterwards. A file counts as signed when the tool succeeds and the exe contains a signature. With signtool and a .pfx, the password is passed as `/p` and is visible to other processes on the same machine while signtool runs; it is removed from pyi-doctor's own output.
 
 ## Inspect and compare builds
 
@@ -274,6 +330,9 @@ pyi-doctor build --json                 # result + structured actions as JSON
 pyi-doctor diagnose dist/portable/MyApp/MyApp.exe   # score any exe
 pyi-doctor inspect dist/portable/MyApp  # bundled modules, binaries, sizes
 pyi-doctor compare old.exe new.exe      # what changed between two builds
+pyi-doctor scan MyApp.exe [--upload]    # VirusTotal result (VT_API_KEY)
+pyi-doctor sign MyApp.exe --sign-pfx cert.pfx   # Authenticode signing (experimental)
+pyi-doctor build --sign --virustotal lookup     # sign + VirusTotal as build steps
 pyi-doctor explain stock_bootloader     # meaning of a factor, action or check key
 pyi-doctor mcp                          # MCP server for AI agents
 pyi-doctor diagnose MyApp.exe --no-icon             # also count the default-icon factor
@@ -306,15 +365,23 @@ for a in actions_for(report, project):
     print(a.kind, a.key, a.value, a.text)
 ```
 
+```python
+from pyi_doctor import scan_virustotal, sign_files
+from pyi_doctor.signing import SignConfig
+
+vt = scan_virustotal("MyApp.exe")                     # ScanResult(status, flagged, engines, detections, link)
+res = sign_files(["MyApp.exe"], SignConfig(pfx="cert.pfx"))   # [SignResult(path, ok, message)]
+```
+
 `check(project)` returns the quick checks (`name`, `status`, `message`, `fix`); `detect(folder)` returns the guessed settings without building.
 
-`build_all(project, onefile=..., installer=..., smoke_test=..., diagnose=..., defender=..., licenses=..., sbom_file=..., github_tag=..., target="win")` runs everything and returns a `Report` with `.ok`, `.steps`, `.to_markdown()` and `.to_json()`.
+`build_all(project, onefile=..., installer=..., smoke_test=..., diagnose=..., defender=..., licenses=..., sbom_file=..., github_tag=..., target="win", sign=SignConfig(...), virustotal="lookup")` runs everything and returns a `Report` with `.ok`, `.steps`, `.to_markdown()` and `.to_json()`.
 
 ## About the antivirus score
 
 The score adds fixed weights for factors that are commonly reported to affect heuristic detection of PyInstaller executables (UPX 30, onefile 20, no version resource 15, unsigned 15, prebuilt bootloader 10, writable+executable section 10, modules also common in malicious tools 10, default icon 5). The module factor lists modules such as `pynput`, `keyboard`, `browser_cookie3`, `win32crypt` and `mss`; legitimate apps use them too, and the factor only says that a scanner may weigh them. It is meant for comparing your own builds. It does not predict the verdict of Microsoft Defender or any other product, and a low score does not mean a file will not be flagged.
 
-pyi-doctor does not obfuscate, encrypt or otherwise hide code from scanners. It applies ordinary distribution practices (version information, no packer, onedir layout, signing advice) and helps you prepare a false-positive report. Code signing with a certificate from a trusted authority is generally the most effective measure and is outside the scope of this tool.
+pyi-doctor does not obfuscate, encrypt or otherwise hide code from scanners. It applies ordinary distribution practices (version information, no packer, onedir layout, signing advice) and helps you prepare a false-positive report. Code signing with a certificate from a trusted authority is generally the most effective measure; `--sign` runs the signing tool with your certificate, but obtaining a certificate is outside the scope of this tool.
 
 ## Measured on the bundled example
 
@@ -330,7 +397,7 @@ pyi-doctor does not obfuscate, encrypt or otherwise hide code from scanners. It 
 | release folder (zip + checksums) | 1.5 s |
 | **total** | **19.7 s** |
 
-Test suite: 245 tests (including 3 real PyInstaller builds, 2 cross builds and an Inno Setup download on Windows) on Linux; CI runs the unit tests on Python 3.9–3.14 on Linux and Windows, and the cross build on Linux with a start test on Windows. Windows-specific paths (version resource, Inno Setup compilation, Defender scan, error-dialog detection in the smoke test) run in the Windows CI jobs.
+Test suite: 262 tests (including 3 real PyInstaller builds, 2 cross builds and an Inno Setup download on Windows) on Linux; CI runs the unit tests on Python 3.9–3.14 on Linux and Windows, and the cross build on Linux with a start test on Windows. Windows-specific paths (version resource, Inno Setup compilation, Defender scan, error-dialog detection in the smoke test) run in the Windows CI jobs.
 
 ## Known limitations
 
@@ -341,14 +408,16 @@ Test suite: 245 tests (including 3 real PyInstaller builds, 2 cross builds and a
 - Guessed settings and the quick checks are heuristics based on file names and imports; they can be wrong or miss problems.
 - `--fix` only adds `hidden_imports` (modules installed in the build environment) and `add_data` (files found in the project folder) based on error messages from the start test; it does not edit code. A file opened relative to the working folder is reported but not fixed automatically. Review the added settings.
 - `inspect` reads archives of PyInstaller 4.x-6.x; other layouts are reported as not readable. The list of modules also common in malicious tools is short and fixed; its absence says nothing about how a scanner will judge the file.
-- Only PyInstaller is supported (no Nuitka / cx_Freeze). No code signing and no auto-update.
+- Only PyInstaller is supported (no Nuitka / cx_Freeze). No auto-update.
+- Signing is experimental: tested with osslsigncode and a self-signed certificate; signtool and Azure Artifact Signing are passed through as documented by Microsoft and depend on your certificate setup.
+- VirusTotal lookups depend on a third-party service, its API limits and terms; results can change after the build.
 - The Windows cross build (`--target win`) is experimental: it covers only the scope listed above, is not checked against every PyInstaller hook, and does not start the exe. Downloads from python.org and PyPI are not signature-checked beyond HTTPS.
 
 ## Disclaimer
 
 pyi-doctor is rule-based and may miss problems or report problems that do not exist. Its reports are informational and do not replace your own testing, review of licenses, or obligations under applicable law; checking the results and complying with license terms and laws remain the user's responsibility. The software is provided "AS IS", without warranty of any kind, under the MIT License.
 
-pyi-doctor is an independent project and is not affiliated with or endorsed by the PyInstaller project, Jordan Russell / Inno Setup, Microsoft, or GitHub. Product names are trademarks of their respective owners.
+pyi-doctor is an independent project and is not affiliated with or endorsed by the PyInstaller project, Jordan Russell / Inno Setup, Microsoft, GitHub, VirusTotal or any antivirus vendor. Product names are trademarks of their respective owners.
 
 ## License
 

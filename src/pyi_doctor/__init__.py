@@ -22,7 +22,7 @@ Let the start test fix missing hidden imports / data files::
     report, fixes = build_with_fixes(project, rounds=4)
 """
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 from .config import Project  # noqa: E402
 from .errors import BuildError, ConfigError, CrossBuildUnsupported, PyiDoctorError, ToolNotFoundError  # noqa: E402
@@ -43,6 +43,8 @@ __all__ = [
     "compare_builds",
     "build_with_fixes",
     "actions_for",
+    "scan_virustotal",
+    "sign_files",
     "PyiDoctorError",
     "ConfigError",
     "BuildError",
@@ -136,6 +138,20 @@ def actions_for(report, project=None):
     from .actions import actions_for as _impl
 
     return _impl(report, project)
+
+
+def scan_virustotal(path, **kwargs):
+    """VirusTotal result for ``path`` (hash lookup; ``upload=True`` sends unknown files). See :mod:`pyi_doctor.virustotal`."""
+    from .virustotal import scan
+
+    return scan(path, **kwargs)
+
+
+def sign_files(files, config=None, **kwargs):
+    """Sign exe files with Authenticode (experimental). See :mod:`pyi_doctor.signing`."""
+    from .signing import sign
+
+    return sign(files, config, **kwargs)
 
 
 def collect_licenses(work_dir=None):
