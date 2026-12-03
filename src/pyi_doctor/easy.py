@@ -60,6 +60,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "risk_high": "Antivirus risk: high - see 'What to do next'",
         "note": "Results are checks by rules, not a guarantee. Test the program on another PC before sharing it.",
         "error": "Error from PyInstaller",
+        "missing_title": "Some packages your app uses are not installed.",
+        "missing": "Your app imports {pkgs}, which this Python does not have. Install with the button below; "
+                   "the program is made right after.",
         "own_folder": "Your script is directly in {folder}. Put it in its own folder (for example "
                       "{folder}\\{stem}\\{stem}.py) and choose that - build files are written next to the script "
                       "and other files there can get mixed in.",
@@ -115,6 +118,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "risk_high": "백신 오탐 위험: 높음 - '다음에 할 일' 참고",
         "note": "결과는 규칙에 따른 점검이며 보장이 아닙니다. 나눠 주기 전에 다른 PC에서 실행해 보세요.",
         "error": "PyInstaller 오류",
+        "missing_title": "앱이 쓰는 패키지가 설치되어 있지 않습니다.",
+        "missing": "앱이 {pkgs}을(를) 불러오는데 이 파이썬에 없습니다. 아래 버튼으로 설치하면 바로 이어서 만듭니다.",
         "own_folder": "스크립트가 {folder}에 바로 있습니다. 전용 폴더(예: {folder}\\{stem}\\{stem}.py)에 넣고 그 폴더를 "
                       "고르세요. 빌드 파일이 스크립트 옆에 만들어지고, 그 폴더의 다른 파일이 섞일 수 있습니다.",
         "guessed": "찾은 설정",
@@ -289,7 +294,7 @@ def result_view(report, project, lang: str, applied=None) -> Dict[str, object]:
 
     err = error_lines(report, 6)
     shared = shared_folder(project) if project is not None else None
-    if shared:
+    if shared and project.output_dir in ("dist", "./dist"):
         todo.insert(0, t("own_folder", lang, folder=shared, stem=_safe_stem(project)))
     diag = report.step("diagnose")
     risk = None
@@ -325,24 +330,66 @@ CHECK_PLAIN = {
 }
 
 
-SHARED_FOLDERS = ("Desktop", "Downloads", "Documents", "바탕 화면", "다운로드", "문서", "OneDrive")
-
-
 def shared_folder(project) -> Optional[str]:
-    """The folder name when the project folder is a desktop / downloads / documents / home folder."""
+    """The folder when the project folder is the home, desktop, downloads or documents folder."""
     from pathlib import Path
 
+    from .autodetect import is_shared_folder
+
     root = Path(project.root).resolve()
-    if root == Path.home().resolve():
-        return str(root)
-    if root.name in SHARED_FOLDERS or root.parent.name == "OneDrive" and root.name in SHARED_FOLDERS:
-        return str(root)
-    return None
+    return str(root) if is_shared_folder(root) else None
+
+
+def missing_imports(project) -> List[str]:
+    """pip names of packages the entry script imports (outside try/except) that this Python cannot find."""
+    import ast
+    import importlib.util
+    from pathlib import Path
+
+    from .actions import PIP_NAMES
+
+    entry = Path(project.entry_path)
+    try:
+        tree = ast.parse(entry.read_bytes(), str(entry))
+    except (OSError, SyntaxError, ValueError):
+        return []
+    optional = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Try):
+            for sub in node.body:
+                for n in ast.walk(sub):
+                    optional.add(id(n))
+    mods = set()
+    for node in ast.walk(tree):
+        if id(node) in optional:
+            continue
+        if isinstance(node, ast.Import):
+            mods |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            mods.add(node.module.split(".")[0])
+    local = {p.stem for p in entry.parent.glob("*.py*")} | {p.name for p in entry.parent.iterdir() if p.is_dir()}
+    std = set(getattr(sys, "stdlib_module_names", ())) | set(sys.builtin_module_names)
+    out = []
+    for m in sorted(mods):
+        if m in std or m in local or m == "__future__":
+            continue
+        try:
+            found = importlib.util.find_spec(m) is not None
+        except (ImportError, ValueError):
+            found = True
+        if not found:
+            out.append(PIP_NAMES.get(m, m))
+    return sorted(set(out))
 
 
 def _safe_stem(project) -> str:
     stem = re.sub(r"[^\w\-]+", "_", project.entry_path.stem).strip("_")
     return stem or "app"
+
+
+def missing_view(pkgs: List[str], lang: str) -> Dict[str, object]:
+    return {"ok": False, "title": t("missing_title", lang), "files": [], "fixed": [], "risk": None,
+            "todo": [t("missing", lang, pkgs=", ".join(pkgs))], "install": list(pkgs)}
 
 
 def failed_checks_view(checks, lang: str) -> Dict[str, object]:

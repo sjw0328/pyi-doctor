@@ -117,10 +117,21 @@ def project_checks(project: Project, *, target: str = "native") -> List[Check]:
 
     shared = shared_folder(project)
     if shared:
-        out.append(Check("folder", "warning", f"the project folder is {shared}; build/ and dist/ are written there "
-                                              "and data folders in it can be bundled",
-                         "move the script into its own folder and build from there"))
+        default_out = project.output_dir in ("dist", "./dist")
+        out.append(Check("folder", "warning" if default_out else "info",
+                         f"the script is directly in {shared}; output goes to {project.output_path}"
+                         + ("" if default_out else " (data folders there are not guessed)"),
+                         "keeping the app in its own folder is tidier" if not default_out else
+                         "move the script into its own folder, or set output_dir"))
+    from .easy import missing_imports
+
     entry = project.entry_path
+    if entry.is_file():
+        miss = missing_imports(project)
+        if miss:
+            out.append(Check("imports", "warning", f"imported but not installed here: {', '.join(miss)}; "
+                                                   "the exe would fail to start",
+                             f"pip install {' '.join(miss)} (in the Python that runs pyi-doctor)"))
     if not entry.is_file():
         out.append(Check("entry", "failed", f"entry script not found: {entry}", "set entry to your main script"))
     else:

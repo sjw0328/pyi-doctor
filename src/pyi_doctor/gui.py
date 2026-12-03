@@ -237,6 +237,9 @@ def settings_block(values: Dict[str, Any], project: Project) -> str:
     if project.add_data:
         data["add_data"] = [f"{s}={d}" for s, d in project.add_data]
     data["languages"] = list(project.languages)
+    if project.output_dir not in ("dist", "./dist"):
+        data["output_dir"] = project.output_dir
+        data["work_dir"] = project.work_dir
     return config_text(data)
 
 
@@ -751,6 +754,10 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
                 failed = [c for c in preflight.run_checks(project) if c.status == "failed"]
                 if failed:
                     self.events.put(("easy_result", (easy.failed_checks_view(failed, lang), None)))
+                    return
+                miss = easy.missing_imports(project)
+                if miss:
+                    self.events.put(("easy_result", (easy.missing_view(miss, lang), None)))
                     return
                 self.events.put(("log", easy.t("building", lang)))
                 kw = dict(onefile=bool(project.onefile), defender=IS_WINDOWS)

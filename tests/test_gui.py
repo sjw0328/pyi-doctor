@@ -312,11 +312,42 @@ def test_shared_folder(tmp_path, monkeypatch):
     assert easy._safe_stem(p) == "webcam_enhancer_7"
     from pyi_doctor.preflight import project_checks
 
-    assert any(c.name == "folder" and c.status == "warning" for c in project_checks(p))
+    assert p.name == "webcam_enhancer"  # "(7)" copy marker removed
+    assert p.output_path == (desk / "webcam_enhancer-pyi-doctor" / "dist").resolve()
+    assert p.work_path == (desk / "webcam_enhancer-pyi-doctor" / "build").resolve()
+    assert any(c.name == "folder" and c.status == "info" for c in project_checks(p))
     own = tmp_path / "Desktop" / "app"
     own.mkdir()
     (own / "main.py").write_text("print(1)\n")
     assert easy.shared_folder(Project.load(own)) is None
-    rep = Report(project={})
-    rep.steps.append(Step("portable", "failed", "x", 0.0, {}))
-    assert "webcam_enhancer_7" in easy.result_view(rep, p, "en")["todo"][0]
+    (desk / "assets").mkdir()
+    (desk / "assets" / "x.png").write_bytes(b"x")
+    (desk / "LICENSE").write_text("x")
+    p = Project.load(desk / "webcam_enhancer(7).py")
+    assert not p.add_data and not p.license_file  # unrelated desktop files are not picked up
+
+
+def test_safe_name_copy_markers():
+    from pyi_doctor.autodetect import safe_name
+
+    assert safe_name("webcam_enhancer(7)") == "webcam_enhancer"
+    assert safe_name("app - Copy (2)") == "app"
+    assert safe_name("앱 - 복사본") == "앱"
+    assert safe_name("My App (beta)") == "My App (beta)"
+
+
+def test_missing_imports(tmp_path):
+    from pyi_doctor.config import Project
+
+    (tmp_path / "helper.py").write_text("")
+    (tmp_path / "main.py").write_text(
+        "import os, json\nimport helper\nimport cv2\nfrom surely_missing_pkg_q.sub import x\n"
+        "try:\n    import optional_missing_zz\nexcept ImportError:\n    pass\nimport pytest\n")
+    miss = easy.missing_imports(Project.load(tmp_path / "main.py"))
+    assert "surely_missing_pkg_q" in miss and "optional_missing_zz" not in miss
+    assert "helper" not in miss and "os" not in miss and "pytest" not in miss
+    import importlib.util
+
+    assert ("opencv-python" in miss) == (importlib.util.find_spec("cv2") is None)
+    v = easy.missing_view(miss, "ko")
+    assert v["install"] == miss and not v["ok"]

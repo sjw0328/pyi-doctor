@@ -51,10 +51,32 @@ def _fmt(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+_COPY_SUFFIX = re.compile(r"(\s*\(\d+\)|\s*-\s*(copy|복사본)(\s*\(\d+\))?|\s+copy(\s+\d+)?|_copy\d*)$", re.I)
+# Folders where loose scripts usually sit next to unrelated files.
+SHARED_FOLDERS = {"desktop", "downloads", "documents", "바탕 화면", "바탕화면", "다운로드", "문서", "onedrive"}
+
+
 def safe_name(text: str) -> str:
-    """A file-name-safe application name from free text ("my app/v2" -> "my app-v2")."""
-    out = _BAD_NAME_CHARS.sub("-", str(text)).strip(" .-")
+    """A file-name-safe application name from free text ("my app/v2" -> "my app-v2").
+
+    Copy markers that browsers and Explorer add ("app (7)", "app - Copy", "app - 복사본") are removed.
+    """
+    out = str(text)
+    for _ in range(3):
+        out = _COPY_SUFFIX.sub("", out)
+    out = _BAD_NAME_CHARS.sub("-", out).strip(" .-")
     return out or "App"
+
+
+def is_shared_folder(root: Path) -> bool:
+    """The home folder, or a desktop / downloads / documents folder (also under OneDrive)."""
+    root = Path(root).resolve()
+    try:
+        if root == Path.home().resolve():
+            return True
+    except RuntimeError:
+        pass
+    return root.name.lower() in SHARED_FOLDERS
 
 
 def _read(path: Path) -> str:
@@ -215,11 +237,22 @@ def detect(root: Union[str, Path] = ".", *, entry: Optional[Union[str, Path]] = 
             else:
                 det.note("console", True, "no GUI toolkit import found")
 
+    shared = is_shared_folder(root)
+    if shared and entry_path is not None:
+        # keep build output out of the desktop / downloads folder; do not pick up unrelated files there
+        base = f"{safe_name(entry_path.stem).replace(' ', '_')}-pyi-doctor"
+        if "output_dir" not in tool:
+            det.note("output_dir", f"{base}/dist", f"the script is directly in {root.name}; output kept together")
+        if "work_dir" not in tool:
+            det.values["work_dir"] = f"{base}/build"
+
     # icon, license, data folders
     if "icon" not in tool:
         icon = _find_icon(root, name)
-        if icon:
+        if icon and (not shared or icon.stem.lower() in (name.lower(), (entry_path.stem.lower() if entry_path else ""))):
             det.note("icon", _rel(icon, root), "found .ico file")
+    if shared:
+        return det
     if "license_file" not in tool:
         for cand in LICENSE_FILES:
             if (root / cand).is_file():
@@ -239,7 +272,7 @@ def new_app_id() -> str:
 
 _CONFIG_ORDER = (
     "entry", "name", "display_name", "version", "publisher", "description", "icon", "app_id", "console",
-    "onefile", "license_file", "add_data", "hidden_imports", "languages",
+    "onefile", "license_file", "add_data", "hidden_imports", "languages", "output_dir", "work_dir",
 )
 _COMMENTS = {
     "entry": "script PyInstaller starts from",
