@@ -129,3 +129,35 @@ def test_easy_locked_hint():
                                                 "(after 3 retries for files in use)", 0.0, {"log_tail": LOCK_TAIL}))
     v = easy.result_view(rep, None, "ko")
     assert v["todo"][0].startswith("여러 번 다시 시도")
+
+
+def test_smoke_cleanup_failure_does_not_raise(tmp_path, monkeypatch):
+    """2.1.3: the temp copy still in use after the start test (WinError 5) is not an error."""
+    import shutil as _sh
+    import sys
+
+    from pyi_doctor import smoke
+
+    exe = tmp_path / "app"
+    exe.write_text("#!/bin/sh\nexit 0\n")
+    exe.chmod(0o755)
+    monkeypatch.setattr(portable, "remove_path", lambda path, **kw: False)
+    monkeypatch.setattr(portable, "stop_running_from", lambda folder: 0)
+    if sys.platform == "win32":
+        pytest.skip("shell script exe")
+    r = smoke.run(exe, timeout=5)
+    assert r.ok
+
+
+def test_smoke_copy_failure_is_result(tmp_path, monkeypatch):
+    from pyi_doctor import smoke
+
+    exe = tmp_path / "app.exe"
+    exe.write_bytes(b"MZ")
+
+    def boom(*a, **k):
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(smoke, "_stage", boom)
+    r = smoke.run(exe)
+    assert not r.ok and r.status == "error" and "Access is denied" in r.message

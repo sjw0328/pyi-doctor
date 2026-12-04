@@ -202,7 +202,10 @@ def build_all(
                 if a.kind not in ("onedir", "onefile"):
                     continue
                 say(f"Smoke testing {a.kind} ...")
-                r = smoke.run(a.path, args=project.smoke_args, timeout=project.smoke_timeout)
+                try:
+                    r = smoke.run(a.path, args=project.smoke_args, timeout=project.smoke_timeout)
+                except OSError as exc:  # never let the start test stop the whole build
+                    r = smoke.SmokeResult(False, "error", None, 0.0, message=f"start test could not run: {exc}")
                 d = r.to_dict()
                 d["target"] = a.kind
                 results.append(d)

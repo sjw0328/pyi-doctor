@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.3 - 2026-12-04
+
+- Start test (smoke): when the temporary copy of the exe cannot be deleted afterwards (`PermissionError: [WinError 5] Access is denied: ...\\Temp\\pyi-doctor-smoke-...\\app.exe`, the app or a program it started still running, or an antivirus scan), copies still running from that folder are closed and deletion is retried; if it still fails, the folder is left and removed by a later run (after one hour). Previously the error stopped the build and the window showed it.
+- A failure to copy the exe for the start test is reported as a failed start test (`error`) instead of stopping the build.
+
 ## 2.1.2 - 2026-12-04
 
 Files in use while building (`PermissionError: [WinError 32] ... base_library.zip`)

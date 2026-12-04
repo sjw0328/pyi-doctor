@@ -216,11 +216,51 @@ def run(
         return SmokeResult(False, "error", None, 0.0, message=f"{exe} not found")
     if not isolate:
         return run_command([str(exe), *args], cwd=exe.parent, timeout=timeout, expect_exit_code=expect_exit_code)
-    with tempfile.TemporaryDirectory(prefix="pyi-doctor-smoke-") as tmp:
-        staged = _stage(exe, Path(tmp))
+    _clean_old_dirs()
+    tmp = Path(tempfile.mkdtemp(prefix="pyi-doctor-smoke-"))
+    try:
+        try:
+            staged = _stage(exe, tmp)
+        except OSError as exc:  # antivirus holding the new exe, disk full, ...
+            return SmokeResult(False, "error", None, 0.0, message=f"could not copy the exe for the start test: {exc}")
         return run_command(
-            [str(staged), *args], cwd=Path(tmp), timeout=timeout, env=clean_env(), expect_exit_code=expect_exit_code
+            [str(staged), *args], cwd=tmp, timeout=timeout, env=clean_env(), expect_exit_code=expect_exit_code
         )
+    finally:
+        _cleanup(tmp)
+
+
+def _cleanup(tmp: Path) -> None:
+    """Delete the temp copy; close anything still running from it first. Never raises.
+
+    On Windows the app (or a child it started, or an antivirus scan) can hold the exe for a while after the
+    test (``WinError 5`` / ``32``). What cannot be deleted now is left and removed by a later run.
+    """
+    from .portable import remove_path, stop_running_from
+
+    try:
+        if remove_path(tmp, tries=3, delay=0.3):
+            return
+        stop_running_from(tmp)
+        remove_path(tmp, tries=6, delay=0.5)
+    except Exception:  # noqa: BLE001 - cleanup only
+        pass
+
+
+def _clean_old_dirs(max_age: float = 3600.0) -> None:
+    """Remove ``pyi-doctor-smoke-*`` folders left by earlier runs (older than ``max_age`` seconds)."""
+    from .portable import remove_path
+
+    try:
+        now = time.time()
+        for d in Path(tempfile.gettempdir()).glob("pyi-doctor-smoke-*"):
+            try:
+                if d.is_dir() and now - d.stat().st_mtime > max_age:
+                    remove_path(d, tries=1)
+            except OSError:
+                pass
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------- Windows only
