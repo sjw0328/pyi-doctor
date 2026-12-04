@@ -1,0 +1,131 @@
+"""2.1.2: files in use while building (WinError 32), scripts on the desktop / in OneDrive."""
+
+from pathlib import Path
+
+import pytest
+
+from pyi_doctor import easy, portable
+from pyi_doctor.config import Project, in_synced_folder
+from pyi_doctor.errors import BuildError
+from pyi_doctor.report import Report, Step
+
+LOCK_TAIL = ("    os.remove(base_library_zip)\n"
+             "PermissionError: [WinError 32] The process cannot access the file because it is being used by "
+             "another process: 'C:\\\\Users\\\\user\\\\Desktop\\\\build\\\\onedir\\\\app\\\\base_library.zip'")
+
+
+def test_lock_detection():
+    assert portable.is_lock_error(LOCK_TAIL)
+    assert portable.is_lock_error("[WinError 32] 다른 프로세스가 파일을 사용 중이기 때문에")
+    assert not portable.is_lock_error("ModuleNotFoundError: No module named 'cv2'")
+
+
+def test_remove_path(tmp_path):
+    d = tmp_path / "x"
+    (d / "y").mkdir(parents=True)
+    (d / "y" / "f.txt").write_text("1")
+    assert portable.remove_path(d) and not d.exists()
+    assert portable.remove_path(tmp_path / "missing")
+
+
+def _project(tmp_path):
+    (tmp_path / "main.py").write_text("print(1)\n")
+    return Project(entry="main.py", name="App", root=tmp_path)
+
+
+def test_build_retries_when_file_in_use(tmp_path, monkeypatch):
+    p = _project(tmp_path)
+    calls = []
+
+    def fake_run(cmd, *, cwd, log_path, what, timeout=None):
+        work = Path(cmd[cmd.index("--workpath") + 1])
+        calls.append(work)
+        if len(calls) == 1:
+            raise BuildError("PyInstaller (onedir) failed with exit code 1", LOCK_TAIL, str(log_path))
+        exe = portable.expected_exe(p, onefile=False)
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_bytes(b"MZ")
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text("ok")
+        return "ok"
+
+    monkeypatch.setattr(portable, "pyinstaller_available", lambda: True)
+    monkeypatch.setattr(portable, "run_logged", fake_run)
+    monkeypatch.setattr(portable.time, "sleep", lambda s: None)
+    art = portable.build(p)
+    assert len(calls) == 2 and art.path.is_file() and art.work == calls[-1]
+    assert "retries for files in use" in (art.work / "pyinstaller.log").read_text()
+
+
+def test_build_other_errors_not_retried(tmp_path, monkeypatch):
+    p = _project(tmp_path)
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(1)
+        raise BuildError("PyInstaller (onedir) failed with exit code 1", "SyntaxError: bad", "")
+
+    monkeypatch.setattr(portable, "pyinstaller_available", lambda: True)
+    monkeypatch.setattr(portable, "run_logged", fake_run)
+    with pytest.raises(BuildError):
+        portable.build(p)
+    assert len(calls) == 1
+
+
+def test_build_gives_up_after_retries(tmp_path, monkeypatch):
+    p = _project(tmp_path)
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(1)
+        raise BuildError("PyInstaller (onedir) failed with exit code 1", LOCK_TAIL, "")
+
+    monkeypatch.setattr(portable, "pyinstaller_available", lambda: True)
+    monkeypatch.setattr(portable, "run_logged", fake_run)
+    monkeypatch.setattr(portable.time, "sleep", lambda s: None)
+    with pytest.raises(BuildError, match="retries for files in use"):
+        portable.build(p)
+    assert len(calls) == portable.LOCK_RETRIES + 1
+
+
+def test_fresh_work_when_locked(tmp_path, monkeypatch):
+    (tmp_path / "onedir").mkdir()
+    real = portable.remove_path
+    monkeypatch.setattr(portable, "remove_path",
+                        lambda path, **kw: False if Path(path).name == "onedir" else real(path, **kw))
+    assert portable._fresh_work(tmp_path, "onedir") == tmp_path / "onedir-2"
+
+
+def test_desktop_pyproject_and_onedrive(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYI_DOCTOR_CACHE", str(tmp_path / "cache"))
+    desk = tmp_path / "Desktop"
+    desk.mkdir()
+    (desk / "tool.py").write_text("print(1)\n")
+    (desk / "pyproject.toml").write_text('[tool.pyi-doctor]\nentry = "tool.py"\nname = "Tool"\n')
+    p = Project.load(desk)
+    assert p.output_path == (desk / "tool-pyi-doctor" / "dist").resolve()
+    assert p.work_path.is_relative_to((tmp_path / "cache").resolve())
+
+    od = tmp_path / "OneDrive - Company" / "Projects" / "app"
+    od.mkdir(parents=True)
+    (od / "main.py").write_text("print(1)\n")
+    assert in_synced_folder(od)
+    q = Project.load(od)
+    assert q.output_path == (od / "dist").resolve()  # own folder: output stays
+    assert q.work_path.is_relative_to((tmp_path / "cache").resolve())
+
+    (od / "pyproject.toml").write_text('[tool.pyi-doctor]\nentry = "main.py"\nwork_dir = "build"\n')
+    assert Project.load(od).work_path == (od / "build").resolve()  # set on purpose: kept
+
+    plain = tmp_path / "proj"
+    plain.mkdir()
+    (plain / "main.py").write_text("print(1)\n")
+    assert Project.load(plain).work_path == (plain / "build").resolve()
+
+
+def test_easy_locked_hint():
+    rep = Report(project={"name": "A", "version": "1"})
+    rep.steps.append(Step("portable", "failed", "PyInstaller (onedir) failed with exit code 1 "
+                                                "(after 3 retries for files in use)", 0.0, {"log_tail": LOCK_TAIL}))
+    v = easy.result_view(rep, None, "ko")
+    assert v["todo"][0].startswith("여러 번 다시 시도")

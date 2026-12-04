@@ -304,6 +304,7 @@ def test_error_lines_and_summary():
 def test_shared_folder(tmp_path, monkeypatch):
     from pyi_doctor.config import Project
 
+    monkeypatch.setenv("PYI_DOCTOR_CACHE", str(tmp_path / "cache"))
     desk = tmp_path / "Desktop"
     desk.mkdir()
     (desk / "webcam_enhancer(7).py").write_text("print(1)\n")
@@ -314,7 +315,9 @@ def test_shared_folder(tmp_path, monkeypatch):
 
     assert p.name == "webcam_enhancer"  # "(7)" copy marker removed
     assert p.output_path == (desk / "webcam_enhancer-pyi-doctor" / "dist").resolve()
-    assert p.work_path == (desk / "webcam_enhancer-pyi-doctor" / "build").resolve()
+    # build files go to the local cache, not the desktop (locked by antivirus / OneDrive: WinError 32)
+    assert p.work_path.parent == (tmp_path / "cache" / "work").resolve()
+    assert p.work_path.name.startswith("webcam_enhancer-")
     assert any(c.name == "folder" and c.status == "info" for c in project_checks(p))
     own = tmp_path / "Desktop" / "app"
     own.mkdir()

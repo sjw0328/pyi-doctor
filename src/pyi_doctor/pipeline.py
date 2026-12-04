@@ -162,7 +162,7 @@ def build_all(
             if xb is not None:
                 packages, mode = xb.licenses(), "wheels"
             else:
-                packages, mode = lic_mod.collect(project.work_path / "onedir")
+                packages, mode = lic_mod.collect(getattr(onedir, "work", None) or project.work_path / "onedir")
         if licenses:
             notices = lic_mod.write(project.work_path / "THIRD_PARTY_LICENSES.txt", packages, app_name=project.name, mode=mode,
                                     python_version=xb.python_version if xb is not None else None)

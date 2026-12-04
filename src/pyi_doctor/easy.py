@@ -63,9 +63,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "missing_title": "Some packages your app uses are not installed.",
         "missing": "Your app imports {pkgs}, which this Python does not have. Install with the button below; "
                    "the program is made right after.",
-        "own_folder": "Your script is directly in {folder}. Put it in its own folder (for example "
-                      "{folder}\\{stem}\\{stem}.py) and choose that - build files are written next to the script "
-                      "and other files there can get mixed in.",
+        "locked": "A file stayed in use even after several tries (usually antivirus or OneDrive). Close the program "
+                  "built before and any folder window showing it, then press the button again.",
         "guessed": "Found",
         "entry": "Start file",
         "icon": "Icon",
@@ -120,8 +119,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "error": "PyInstaller 오류",
         "missing_title": "앱이 쓰는 패키지가 설치되어 있지 않습니다.",
         "missing": "앱이 {pkgs}을(를) 불러오는데 이 파이썬에 없습니다. 아래 버튼으로 설치하면 바로 이어서 만듭니다.",
-        "own_folder": "스크립트가 {folder}에 바로 있습니다. 전용 폴더(예: {folder}\\{stem}\\{stem}.py)에 넣고 그 폴더를 "
-                      "고르세요. 빌드 파일이 스크립트 옆에 만들어지고, 그 폴더의 다른 파일이 섞일 수 있습니다.",
+        "locked": "여러 번 다시 시도했지만 파일이 계속 사용 중이었습니다(대개 백신이나 OneDrive). 전에 만든 프로그램과 "
+                  "그 폴더를 연 창을 닫고 버튼을 다시 누르세요.",
         "guessed": "찾은 설정",
         "entry": "시작 파일",
         "icon": "아이콘",
@@ -293,9 +292,11 @@ def result_view(report, project, lang: str, applied=None) -> Dict[str, object]:
     from .summary import error_lines
 
     err = error_lines(report, 6)
-    shared = shared_folder(project) if project is not None else None
-    if shared and project.output_dir in ("dist", "./dist"):
-        todo.insert(0, t("own_folder", lang, folder=shared, stem=_safe_stem(project)))
+    from .portable import is_lock_error
+
+    port = report.step("portable")
+    if not report.ok and is_lock_error("\n".join(err) + " " + (port.message if port else "")):
+        todo.insert(0, t("locked", lang))
     diag = report.step("diagnose")
     risk = None
     if diag and diag.data.get("results"):

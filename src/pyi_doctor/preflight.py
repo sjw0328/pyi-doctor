@@ -117,12 +117,9 @@ def project_checks(project: Project, *, target: str = "native") -> List[Check]:
 
     shared = shared_folder(project)
     if shared:
-        default_out = project.output_dir in ("dist", "./dist")
-        out.append(Check("folder", "warning" if default_out else "info",
-                         f"the script is directly in {shared}; output goes to {project.output_path}"
-                         + ("" if default_out else " (data folders there are not guessed)"),
-                         "keeping the app in its own folder is tidier" if not default_out else
-                         "move the script into its own folder, or set output_dir"))
+        out.append(Check("folder", "info",
+                         f"the script is directly in {shared}; handled automatically: output goes to "
+                         f"{project.output_path}, build files to {project.work_path}"))
     from .easy import missing_imports
 
     entry = project.entry_path

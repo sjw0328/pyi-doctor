@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.2 - 2026-12-04
+
+Files in use while building (`PermissionError: [WinError 32] ... base_library.zip`)
+
+- When PyInstaller fails because a file is in use (antivirus scan, OneDrive sync, an open folder window, the previous exe still running), the build is run again in a fresh work folder, up to 3 more times, after closing copies of the app that run from the previous build folder (Windows). Other errors are not retried. Library: `pyi_doctor.portable.is_lock_error()`, `remove_path()`, `stop_running_from()`, `LOCK_RETRIES`; `Artifact.work` is the work folder actually used.
+- The previous build is deleted with retries (read-only files included); if a file stays in use, the error says which folder and what to close.
+- Script directly in the desktop, downloads, documents or home folder, or a project in a OneDrive / Dropbox / Google Drive / iCloud Drive folder: PyInstaller's build files go to the local cache (`%LOCALAPPDATA%\pyi-doctor\work\<name>-<hash>`, or `$PYI_DOCTOR_CACHE/work/...`) instead of next to the script, unless `work_dir` is set. Output still goes next to the script (`<script>-pyi-doctor/dist` in the desktop and similar folders). Also applied when `[tool.pyi-doctor]` is in such a folder.
+- The window no longer asks to move a script on the desktop into its own folder; this is handled automatically. The `folder` check is now info only. When a file is still in use after all retries, the Easy tab says what to close.
+
 ## 2.1.1 - 2026-12-03
 
 - When PyInstaller fails, the last lines of its output (from the first error line) are shown in the window (Easy and Advanced tabs) and in the build summary, instead of only "failed with exit code 1". Library: `pyi_doctor.summary.error_lines()`.

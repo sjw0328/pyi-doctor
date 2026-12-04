@@ -243,8 +243,6 @@ def detect(root: Union[str, Path] = ".", *, entry: Optional[Union[str, Path]] = 
         base = f"{safe_name(entry_path.stem).replace(' ', '_')}-pyi-doctor"
         if "output_dir" not in tool:
             det.note("output_dir", f"{base}/dist", f"the script is directly in {root.name}; output kept together")
-        if "work_dir" not in tool:
-            det.values["work_dir"] = f"{base}/build"
 
     # icon, license, data folders
     if "icon" not in tool:

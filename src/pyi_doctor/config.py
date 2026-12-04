@@ -300,6 +300,7 @@ class Project:
                 raise ConfigError(_no_entry_message(path.parent))
         project = cls.from_dict(tool, root=path.parent)
         project.detected = detected
+        _keep_out_of_shared(project, tool)
         return project
 
     @classmethod
@@ -323,6 +324,7 @@ class Project:
             raise ConfigError(_no_entry_message(folder))
         project = cls.from_dict(tool, root=folder)
         project.detected = list(det.notes)
+        _keep_out_of_shared(project, tool)
         return project
 
     @classmethod
@@ -349,6 +351,53 @@ class Project:
             return cls.from_pyproject(cfg, **overrides)
         entry = overrides.pop("entry", None)
         return cls.from_folder(folder, entry=entry, **overrides)
+
+
+def in_synced_folder(path: Union[str, Path]) -> bool:
+    """``path`` is inside a OneDrive (or similar cloud-synced) folder."""
+    parts = [x.lower() for x in Path(path).resolve().parts]
+    return any(x.startswith("onedrive") or x in ("dropbox", "google drive", "icloud drive", "icloudrive")
+               for x in parts)
+
+
+def local_work_dir(project: "Project") -> Path:
+    """A per-project build folder in the local cache, outside synced and shared folders.
+
+    Windows: ``%LOCALAPPDATA%\\pyi-doctor\\work\\<name>-<hash>``; elsewhere
+    ``$PYI_DOCTOR_CACHE`` or ``~/.cache/pyi-doctor/work/<name>-<hash>``.
+    """
+    import hashlib
+
+    base = os.environ.get("PYI_DOCTOR_CACHE")
+    if not base:
+        if sys.platform == "win32" and os.environ.get("LOCALAPPDATA"):
+            base = str(Path(os.environ["LOCALAPPDATA"]) / "pyi-doctor")
+        else:
+            base = str(Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "pyi-doctor")
+    key = hashlib.sha256(f"{project.root}|{project.entry}".lower().encode("utf-8")).hexdigest()[:8]
+    return Path(base) / "work" / f"{project.name}-{key}"
+
+
+def _keep_out_of_shared(project: "Project", tool: Dict[str, Any]) -> None:
+    """Script in the desktop/downloads/home folder or in a synced folder: move what is not set on purpose.
+
+    Output goes to ``<script>-pyi-doctor/dist`` next to the script (when ``output_dir`` is not set) and
+    PyInstaller's build files to :func:`local_work_dir` (when ``work_dir`` is not set). Sync clients and
+    antivirus programs lock files in those folders while PyInstaller rewrites them (``WinError 32``).
+    """
+    from .autodetect import is_shared_folder, safe_name
+
+    shared = is_shared_folder(project.root)
+    synced = in_synced_folder(project.root)
+    if not (shared or synced):
+        return
+    if shared and "output_dir" not in tool and project.output_dir in ("dist", "./dist"):
+        project.output_dir = f"{safe_name(project.entry_path.stem).replace(' ', '_')}-pyi-doctor/dist"
+    if "work_dir" not in tool or (shared and str(tool.get("work_dir", "")).endswith("-pyi-doctor/build")):
+        project.work_dir = str(local_work_dir(project))
+        why = "a synced folder" if synced else project.root.name
+        project.detected.append(f"work_dir = build files in {project.work_dir} (the script is in {why}; "
+                                f"files there get locked while PyInstaller rewrites them)")
 
 
 def _did_you_mean(word: str, options) -> str:
