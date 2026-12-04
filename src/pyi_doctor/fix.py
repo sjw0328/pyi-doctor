@@ -31,6 +31,11 @@ def apply_action(project: Project, action: Action) -> bool:
             return False
         project.hidden_imports.append(str(action.value))
         return True
+    if action.key == "collect_all":
+        if action.value in project.collect_all:
+            return False
+        project.collect_all.append(str(action.value))
+        return True
     if action.key == "add_data":
         pair = _normalize_data([str(action.value)])[0]
         if pair in project.add_data:
@@ -153,6 +158,8 @@ def fix_values(project: Project, applied: List[Action]) -> Dict[str, Any]:
         out["hidden_imports"] = list(project.hidden_imports)
     if "add_data" in keys:
         out["add_data"] = [f"{src}={dest}" for src, dest in project.add_data]
+    if "collect_all" in keys:
+        out["collect_all"] = list(project.collect_all)
     return out
 
 

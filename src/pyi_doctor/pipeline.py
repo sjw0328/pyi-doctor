@@ -137,7 +137,20 @@ def build_all(
     if xb is not None:
         record("portable", "ok", f"{onedir.folder}", t.seconds, cross=xb.info())
     else:
-        record("portable", "ok", f"{onedir.folder}", t.seconds)
+        extra = {}
+        msg = f"{onedir.folder}"
+        if onedir.collected:
+            extra["collected"] = onedir.collected
+            msg += f" (bundled whole: {', '.join(onedir.collected)})"
+            say(f"          bundled whole (native libraries, no PyInstaller hook): {', '.join(onedir.collected)}")
+        missing = _missing_natives(project, onedir)
+        status = "ok"
+        if missing:
+            extra["missing_natives"] = missing
+            status = "warning"
+            msg += "; native libraries not bundled: " + ", ".join(
+                f"{k} ({', '.join(v[:2])}{', ...' if len(v) > 2 else ''})" for k, v in missing.items())
+        record("portable", status, msg, t.seconds, **extra)
 
     # 2. onefile
     if want_onefile:
@@ -353,6 +366,24 @@ def _finish(project: Project, report: Report, artifacts: List[Artifact], extra: 
         say(f"[OK     ] release: {project.release_path}")
     _write_reports(project, report)
     return files
+
+
+def _missing_natives(project: Project, onedir) -> dict:
+    """Native libraries of packages the app imports that are not in the onedir folder (see :mod:`.natives`)."""
+    try:
+        from .autodetect import app_imports
+        from .natives import missing_in_bundle
+
+        if onedir.folder is None or not project.entry_path.is_file():
+            return {}
+        mods = {m.split(".")[0] for m in app_imports(project.entry_path)}
+        bundled = lic_mod.bundled_modules(onedir.work) if onedir.work else set()
+        if bundled:
+            mods &= bundled
+        mods -= set(project.excludes)
+        return missing_in_bundle(mods, onedir.folder)
+    except Exception:  # noqa: BLE001 - a check only
+        return {}
 
 
 def _write_reports(project: Project, report: Report) -> None:

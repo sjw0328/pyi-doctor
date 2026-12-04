@@ -32,6 +32,7 @@ class Artifact:
     path: Path  # the executable (or archive) itself
     folder: Optional[Path] = None  # onedir folder, if any
     work: Optional[Path] = None  # PyInstaller work folder actually used (TOC files for license collection)
+    collected: Optional[List[str]] = None  # packages added with --collect-all automatically (see natives)
 
     def to_dict(self) -> dict:
         return {"kind": self.kind, "path": str(self.path), "folder": str(self.folder) if self.folder else None}
@@ -60,43 +61,34 @@ def pyinstaller_version() -> Optional[str]:
 FREEZE_SUPPORT_HOOK = """\
 # added by pyi-doctor: a multiprocessing child must not start a second copy of the app.
 # As in Python's own spawn children, the app script runs as __mp_main__ (its functions are defined,
-# the `if __name__ == "__main__":` part is skipped); then the child's work runs.
+# the `if __name__ == "__main__":` part is skipped); when the script's top level has run, the child's
+# work runs and the process exits.
 import sys
 if len(sys.argv) >= 2 and sys.argv[1] == "--multiprocessing-fork":
-    import atexit
     import os
     import multiprocessing
     import multiprocessing.process
     import multiprocessing.spawn
 
     multiprocessing.process.ORIGINAL_DIR = None
-    _pyi_doctor_state = {{"done": False}}
-    _pyi_doctor_spawn_main = multiprocessing.spawn.spawn_main
+    _pyi_doctor_script = {script!r}
+    _pyi_doctor_is_forking = multiprocessing.spawn.is_forking
+    # freeze_support() called by the app while its script is still running (top level, before its
+    # functions exist) does nothing; the child's work runs once the whole top level has run
+    multiprocessing.spawn.is_forking = lambda argv: False
 
-    def _pyi_doctor_mark(*args, **kwargs):
-        _pyi_doctor_state["done"] = True
-        return _pyi_doctor_spawn_main(*args, **kwargs)
-
-    multiprocessing.spawn.spawn_main = _pyi_doctor_mark
-
-    def _pyi_doctor_child():
-        if _pyi_doctor_state["done"]:  # the app called freeze_support() itself
+    def _pyi_doctor_profile(frame, event, arg):
+        if (event != "return" or frame.f_back is not None or frame.f_code.co_name != "<module>"
+                or os.path.basename(frame.f_code.co_filename) != _pyi_doctor_script):
             return
-        code = 0
-        try:
-            multiprocessing.freeze_support()
-        except SystemExit as exc:
-            code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
-        for stream in (sys.stdout, sys.stderr):
-            try:
-                stream.flush()
-            except Exception:
-                pass
-        os._exit(code)
+        sys.setprofile(None)
+        multiprocessing.spawn.is_forking = _pyi_doctor_is_forking
+        multiprocessing.freeze_support()  # runs the child's work and exits
 
-    atexit.register(_pyi_doctor_child)
     __name__ = "__mp_main__"
-    __file__ = os.path.normpath(os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(sys.executable)), {script!r}))
+    __file__ = os.path.normpath(os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(sys.executable)),
+                                             _pyi_doctor_script))
+    sys.setprofile(_pyi_doctor_profile)
 elif "-c" in sys.argv[1:]:
     # multiprocessing helper processes (resource tracker, fork server): run only their code
     _pyi_doctor_i = sys.argv.index("-c")
@@ -117,8 +109,21 @@ def write_runtime_hook(work: Path, script: str = "main.py") -> Path:
     return path
 
 
+def auto_collect(project: Project) -> List[str]:
+    """Packages the app imports that load native libraries PyInstaller has no hook for (see :mod:`.natives`)."""
+    from .autodetect import app_imports
+    from .natives import auto_collect as _auto
+
+    try:
+        mods = app_imports(project.entry_path) if project.entry_path.is_file() else set()
+        return _auto(mods, skip=list(project.collect_all) + list(project.excludes))
+    except Exception:  # noqa: BLE001 - a guess; never stop the build over it
+        return []
+
+
 def build_command(project: Project, *, onefile: bool, version_file: Optional[Path] = None,
-                  work: Optional[Path] = None, runtime_hook: Optional[Path] = None) -> List[str]:
+                  work: Optional[Path] = None, runtime_hook: Optional[Path] = None,
+                  collect: Optional[List[str]] = None) -> List[str]:
     """Return the PyInstaller command line for one build mode (``work``: PyInstaller work folder)."""
     mode = "onefile" if onefile else "onedir"
     dist = project.output_path / ("onefile" if onefile else "portable")
@@ -155,6 +160,8 @@ def build_command(project: Project, *, onefile: bool, version_file: Optional[Pat
         cmd += ["--hidden-import", mod]
     for mod in project.excludes:
         cmd += ["--exclude-module", mod]
+    for pkg in dict.fromkeys(list(project.collect_all) + list(collect or [])):
+        cmd += ["--collect-all", pkg]
     for src, dest in project.add_data:
         cmd += ["--add-data", f"{project.resolve(src)}{os.pathsep}{dest}"]
     cmd += list(project.pyinstaller_args)
@@ -269,6 +276,7 @@ def build(project: Project, *, onefile: bool = False, timeout: Optional[float] =
     exe = expected_exe(project, onefile=onefile)
     target = exe if onefile else exe.parent
     _clear_target(target)  # PyInstaller --noconfirm also removes it; do it first for clear errors
+    collect = auto_collect(project)
     retried: List[str] = []
     for attempt in range(LOCK_RETRIES + 1):
         work = _fresh_work(base, mode)
@@ -276,7 +284,8 @@ def build(project: Project, *, onefile: bool = False, timeout: Optional[float] =
         if sys.platform == "win32":
             version_file = write_version_file(project, work / "version_info.txt")
         hook = write_runtime_hook(work, project.entry_path.stem + ".py")
-        cmd = build_command(project, onefile=onefile, version_file=version_file, work=work, runtime_hook=hook)
+        cmd = build_command(project, onefile=onefile, version_file=version_file, work=work, runtime_hook=hook,
+                            collect=collect)
         log = work / "pyinstaller.log"
         try:
             run_logged(cmd, cwd=Path(project.root), log_path=log, what=f"PyInstaller ({mode})", timeout=timeout)
@@ -303,4 +312,4 @@ def build(project: Project, *, onefile: bool = False, timeout: Optional[float] =
         for old in retried:
             if Path(old) != work:
                 remove_path(Path(old), tries=1)
-    return Artifact(kind=mode, path=exe, folder=None if onefile else exe.parent, work=work)
+    return Artifact(kind=mode, path=exe, folder=None if onefile else exe.parent, work=work, collected=collect)

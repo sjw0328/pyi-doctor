@@ -2,11 +2,22 @@
 
 ## 2.1.4 - 2026-12-04
 
-App that closes and opens again
+Tested on Windows builds (Python 3.12 under Wine 11) with a 4,000-line OpenCV / CustomTkinter / mediapipe / onnxruntime app, besides Linux.
 
-- Every build adds a small runtime hook for `multiprocessing` (also when a library uses it): without `multiprocessing.freeze_support()` in the app, each child process started a second copy of the app (windows that close and reopen; on Linux/macOS the resource tracker could start copies without end). Now a child runs the app script as `__mp_main__` (functions defined, the `if __name__ == "__main__":` part skipped, as in Python's own spawn children) and then only its work; resource tracker and fork server helpers run only their code. Apps that call `freeze_support()` themselves are not changed. Library: `pyi_doctor.portable.write_runtime_hook()`, `FREEZE_SUPPORT_HOOK`.
+App that closes and opens again (multiprocessing)
+
+- Every build adds a small runtime hook for `multiprocessing` (also when a library uses it). Without `multiprocessing.freeze_support()` in the app, each child process started another copy of the app: in a Windows test, plain PyInstaller started the app 204 times in 40 seconds. Now a child runs the app script as `__mp_main__` (functions defined, the `if __name__ == "__main__":` part skipped, as in Python's own spawn children) and then only its work. `Pool`, `ProcessPoolExecutor`, onedir and onefile were tested, with `freeze_support()` missing, inside the main block, or at the top of the script (that last case also fails with plain PyInstaller and works now). Resource tracker and fork server helpers (Linux/macOS) run only their code. Library: `pyi_doctor.portable.write_runtime_hook()`, `FREEZE_SUPPORT_HOOK`.
 - New check `relaunch` (warning): the entry script (or a script next to it that it imports) starts `sys.executable` with `subprocess`, `os.exec*` and similar (restart, elevation, `pip install` at run time). In the exe that is the exe itself, so the app opens again. Files that mention `frozen` are skipped. The Easy tab shows it first under "What to do next". Library: `pyi_doctor.autodetect.relaunch_lines()`.
-- Easy tab: while the start test runs, the status line says that the app opens for a few seconds and closes by itself. The waiting text no longer says "a minute or two".
+
+DLLs left out of the build
+
+- Packages the app imports that load a DLL / shared library from their own folder at run time and have no PyInstaller hook are bundled whole (`--collect-all`) automatically. Example: with `mediapipe` 1.x, `mediapipe/tasks/c/libmediapipe.dll` was left out, so its features failed only in the exe (`No module named 'mediapipe.tasks.c'`). The portable step lists them ("bundled whole: ..."). Library: `pyi_doctor.natives`.
+- After the build, native libraries of imported packages that are still not in the onedir folder are reported (portable step `warning`, `missing_natives` in `report.json`), with the new automatic action `collect_all` for `build --fix`.
+- New setting `collect_all = ["package", ...]` (`--collect-all` for each).
+
+Easy tab
+
+- While the start test runs, the status line says that the app opens for a few seconds and closes by itself. The waiting text no longer says "a minute or two".
 
 ## 2.1.3 - 2026-12-04
 

@@ -96,6 +96,7 @@ class Project:
     upx: bool = False
     hidden_imports: List[str] = field(default_factory=list)
     excludes: List[str] = field(default_factory=list)
+    collect_all: List[str] = field(default_factory=list)  # packages bundled whole (--collect-all)
     add_data: List[Any] = field(default_factory=list)
     pyinstaller_args: List[str] = field(default_factory=list)
     license_file: Optional[str] = None
@@ -461,6 +462,7 @@ onefile = false              # true = also build a single-file exe
 # license_file = "LICENSE"   # shown in the installer
 # add_data = ["assets=assets"]
 # hidden_imports = []
+# collect_all = []           # packages to bundle whole (data, DLLs, submodules)
 # requirements = ["requests"]  # cross build only; defaults to [project] dependencies
 languages = ["english", "korean"]
 """

@@ -191,3 +191,50 @@ def test_relaunch_lines(tmp_path):
     v = easy.result_view(Report(project={"name": "A", "version": "1"}),
                          Project(entry="app.py", name="A", root=tmp_path), "ko")
     assert v["todo"][0].startswith("스크립트가 sys.executable") and "app.py 2번째 줄" in v["todo"][0]
+
+
+def test_natives(tmp_path, monkeypatch):
+    """2.1.4: packages that load a DLL with ctypes / importlib.resources and have no PyInstaller hook."""
+    import sys
+
+    from pyi_doctor import natives
+
+    site = tmp_path / "site"
+    pkg = site / "fakemp" / "tasks" / "c"
+    pkg.mkdir(parents=True)
+    for d in (site / "fakemp", site / "fakemp" / "tasks", pkg):
+        (d / "__init__.py").write_text("")
+    (pkg / "libfakemp.dll").write_bytes(b"MZ")
+    (site / "fakemp" / "tests").mkdir()
+    (site / "fakemp" / "tests" / "skip.dll").write_bytes(b"MZ")
+    monkeypatch.syspath_prepend(str(site))
+    sys.modules.pop("fakemp", None)
+    assert [p.name for p in natives.package_libraries("fakemp")] == ["libfakemp.dll"]
+    assert not natives.has_hook("fakemp") and natives.has_hook("numpy")
+    assert natives.auto_collect(["fakemp.tasks", "json", "numpy"]) == ["fakemp"]
+    assert natives.auto_collect(["fakemp"], skip=["fakemp"]) == []
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    assert natives.missing_in_bundle(["fakemp"], bundle) == {"fakemp": ["libfakemp.dll"]}
+    (bundle / "x").mkdir()
+    (bundle / "x" / "libfakemp.dll").write_bytes(b"MZ")
+    assert natives.missing_in_bundle(["fakemp"], bundle) == {}
+
+
+def test_collect_all_in_command_and_fix(tmp_path):
+    from pyi_doctor.actions import Action
+    from pyi_doctor.fix import apply_action, fix_values
+
+    p = _project(tmp_path)
+    p.collect_all = ["a"]
+    cmd = portable.build_command(p, onefile=False, collect=["b", "a"])
+    assert [cmd[i + 1] for i, c in enumerate(cmd) if c == "--collect-all"] == ["a", "b"]
+    act = Action("collect_all", "x", key="collect_all", value="c", auto=True)
+    assert apply_action(p, act) and not apply_action(p, act)
+    assert fix_values(p, [act]) == {"collect_all": ["a", "c"]}
+
+
+def test_hook_defers_freeze_support(tmp_path):
+    text = portable.write_runtime_hook(tmp_path, "app.py").read_text()
+    assert "'app.py'" in text and "sys.setprofile" in text and "is_forking = lambda" in text
+    compile(text, "hook", "exec")

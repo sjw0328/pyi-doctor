@@ -42,7 +42,9 @@ print(report.ok)
 | 포터블 빌드 | PyInstaller **onedir** 빌드(기본). `--noupx`, Windows 버전 정보, 아이콘 적용. **onefile** 빌드 선택 가능 |
 | 설치 프로그램 | Inno Setup 스크립트 생성(업그레이드용 고정 AppId, 기본 사용자별 설치, 시작 메뉴·선택형 바탕화면 바로가기, 제거 프로그램, 한/영 등 다국어) 후 컴파일. 윈도우에 Inno Setup이 없으면 고정 버전을 캐시에 먼저 내려받음(요구 사항 참고) |
 | 스모크 테스트 | 빌드 결과를 임시 폴더로 복사하고 파이썬 관련 환경 변수·경로를 뺀 상태로 실행. 누락 모듈·데이터 파일·DLL 오류를 찾아 힌트 제시 |
-| 자동 수정 | `--fix`: 빠졌다고 나온 모듈이 빌드 환경에 설치돼 있으면 `hidden_imports`에, 빠진 번들 파일이 프로젝트 폴더에 있으면 `add_data`에 넣고 다시 빌드(최대 4번). `--write`는 추가한 값을 `pyproject.toml`에 저장 |
+| 자동 수정 | `--fix`: 빠졌다고 나온 모듈이 빌드 환경에 설치돼 있으면 `hidden_imports`에, 빠진 번들 파일이 프로젝트 폴더에 있으면 `add_data`에, DLL이 빠진 패키지는 `collect_all`에 넣고 다시 빌드(최대 4번). `--write`는 추가한 값을 `pyproject.toml`에 저장 |
+| 네이티브 라이브러리 | 앱이 불러오는 패키지가 실행 중에 자기 폴더의 DLL을 직접 불러오고 PyInstaller 훅이 없으면(예: `mediapipe`) 자동으로 통째로 넣습니다(`--collect-all`). 빌드 뒤에도 빠진 라이브러리가 있으면 알려 줍니다(휴리스틱). |
+| multiprocessing | 모든 빌드에 작은 런타임 훅을 넣어, `multiprocessing` 자식 프로세스(라이브러리가 만든 것 포함)가 앱을 다시 띄우지 않고 맡은 작업만 하게 합니다. 앱에 `freeze_support()`가 없어도 됩니다. |
 | 백신 오탐 진단 | PE 파일을 순수 파이썬으로 읽어 흔히 거론되는 위험 요인(UPX, onefile, 버전 정보 없음, 서명 없음, 기본 부트로더, 쓰기+실행 섹션, 악성 도구에도 흔한 모듈(키보드 후킹, 브라우저 쿠키 접근, 화면 캡처), 기본 아이콘)을 점수화. Windows에서는 로컬 Microsoft Defender 명령줄 검사(치료 없이) 가능 |
 | 번들 확인 | 어떤 OS에서 만든 PyInstaller exe든 실행하지 않고 안의 아카이브를 읽어 Python 버전, 진입 스크립트, 포함된 모듈·바이너리·데이터 파일, 큰 항목을 보여 줌. `compare`는 두 빌드의 차이를 보여 줌 |
 | 라이선스·SBOM | PyInstaller TOC 파일에서 포함된 모듈을 찾아 설치된 패키지와 연결하고 `THIRD_PARTY_LICENSES.txt`(exe 옆과 설치 프로그램에도 포함)와 CycloneDX SBOM 작성 |

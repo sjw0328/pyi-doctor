@@ -4,7 +4,7 @@ Each :class:`Action` has a stable ``kind`` (see :data:`KINDS`), a one-line
 ``text`` for people and, for setting changes, the ``key`` and ``value`` to
 apply. Actions with ``auto=True`` can be applied without a person deciding
 (``pyi-doctor build --fix``, :func:`pyi_doctor.fix.build_with_fixes`): they only
-add entries to ``hidden_imports`` or ``add_data``.
+add entries to ``hidden_imports``, ``add_data`` or ``collect_all``.
 
 The rules are heuristics based on the start-test output; a suggested change
 can be wrong. Review applied changes before a release.
@@ -24,6 +24,7 @@ KINDS = {
     "install_package": "install a package in the build environment",
     "fix_data_path": "load a data file relative to the app folder instead of the working folder",
     "native_dependency": "a DLL or shared library failed to load",
+    "collect_all": "bundle a whole package (its DLLs and data files were left out)",
     "cross_build_unsupported": "the Windows cross build cannot build this app",
     "build_error": "PyInstaller failed",
     "rerun_smoke": "re-run only the start test",
@@ -165,6 +166,10 @@ def actions_for(report, project=None) -> List["Action"]:
         add(Action("build_error", "run 'pyi-doctor check' to find setting and environment problems"))
         if log_tail:
             add(Action("build_error", "see the PyInstaller output above / in the build folder for the first error"))
+    if port and port.status != "failed":
+        for pkg, files in (port.data.get("missing_natives") or {}).items():
+            add(Action("collect_all", f"{pkg}: {', '.join(files[:3])} not bundled; add {pkg!r} to collect_all",
+                       key="collect_all", value=pkg, auto=True))
     smoke = report.step("smoke")
     if smoke and smoke.status == "failed":
         for r in smoke.data.get("results") or []:
