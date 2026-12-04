@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.4 - 2026-12-04
+
+App that closes and opens again
+
+- Every build adds a small runtime hook for `multiprocessing` (also when a library uses it): without `multiprocessing.freeze_support()` in the app, each child process started a second copy of the app (windows that close and reopen; on Linux/macOS the resource tracker could start copies without end). Now a child runs the app script as `__mp_main__` (functions defined, the `if __name__ == "__main__":` part skipped, as in Python's own spawn children) and then only its work; resource tracker and fork server helpers run only their code. Apps that call `freeze_support()` themselves are not changed. Library: `pyi_doctor.portable.write_runtime_hook()`, `FREEZE_SUPPORT_HOOK`.
+- New check `relaunch` (warning): the entry script (or a script next to it that it imports) starts `sys.executable` with `subprocess`, `os.exec*` and similar (restart, elevation, `pip install` at run time). In the exe that is the exe itself, so the app opens again. Files that mention `frozen` are skipped. The Easy tab shows it first under "What to do next". Library: `pyi_doctor.autodetect.relaunch_lines()`.
+- Easy tab: while the start test runs, the status line says that the app opens for a few seconds and closes by itself. The waiting text no longer says "a minute or two".
+
 ## 2.1.3 - 2026-12-04
 
 - Start test (smoke): when the temporary copy of the exe cannot be deleted afterwards (`PermissionError: [WinError 5] Access is denied: ...\\Temp\\pyi-doctor-smoke-...\\app.exe`, the app or a program it started still running, or an antivirus scan), copies still running from that folder are closed and deletion is retried; if it still fails, the folder is left and removed by a later run (after one hour). Previously the error stopped the build and the window showed it.

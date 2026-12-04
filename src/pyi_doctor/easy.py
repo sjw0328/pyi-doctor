@@ -41,7 +41,11 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "autofix": "Fix missing modules and files automatically",
         "step3": "3. Make it",
         "build": "Make my program",
-        "building": "Working... this can take a minute or two.",
+        "building": "Working... this can take a few minutes (more for apps with OpenCV, NumPy and similar).",
+        "smoke_running": "Start test: your app opens for a few seconds and closes by itself. This is normal.",
+        "relaunch": "Your script starts sys.executable ({where}). In the exe that is the app itself, so the app "
+                    "opens again and again. Run that part only outside the exe: "
+                    "if not getattr(sys, 'frozen', False): ...",
         "checking": "Checking your computer and app...",
         "open": "Open result folder",
         "details": "Show details",
@@ -98,7 +102,10 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "autofix": "빠진 모듈·파일 자동으로 고치기",
         "step3": "3. 만들기",
         "build": "프로그램 만들기",
-        "building": "만드는 중... 1~2분 걸릴 수 있습니다.",
+        "building": "만드는 중... 몇 분 걸릴 수 있습니다(OpenCV·NumPy 같은 패키지를 쓰면 더 걸립니다).",
+        "smoke_running": "시작 테스트: 앱이 몇 초 켜졌다가 저절로 꺼집니다. 정상입니다.",
+        "relaunch": "스크립트가 sys.executable을 실행합니다({where}). exe에서는 이것이 앱 자신이라 앱이 계속 "
+                    "다시 켜집니다. 그 부분은 exe가 아닐 때만 실행하세요: if not getattr(sys, 'frozen', False): ...",
         "checking": "컴퓨터와 앱을 점검하는 중...",
         "open": "결과 폴더 열기",
         "details": "자세히 보기",
@@ -297,6 +304,17 @@ def result_view(report, project, lang: str, applied=None) -> Dict[str, object]:
     port = report.step("portable")
     if not report.ok and is_lock_error("\n".join(err) + " " + (port.message if port else "")):
         todo.insert(0, t("locked", lang))
+    if project is not None:
+        from .autodetect import relaunch_lines
+
+        try:
+            hits = relaunch_lines(project.entry_path) if project.entry_path.is_file() else []
+        except OSError:
+            hits = []
+        if hits:
+            line_word = "번째 줄" if lang == "ko" else ""
+            where = ", ".join((f"{n} {ln}{line_word}" if lang == "ko" else f"{n} line {ln}") for n, ln in hits[:3])
+            todo.insert(0, t("relaunch", lang, where=where))
     diag = report.step("diagnose")
     risk = None
     if diag and diag.data.get("results"):

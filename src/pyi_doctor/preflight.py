@@ -129,6 +129,15 @@ def project_checks(project: Project, *, target: str = "native") -> List[Check]:
             out.append(Check("imports", "warning", f"imported but not installed here: {', '.join(miss)}; "
                                                    "the exe would fail to start",
                              f"pip install {' '.join(miss)} (in the Python that runs pyi-doctor)"))
+        from .autodetect import relaunch_lines
+
+        hits = relaunch_lines(entry)
+        if hits:
+            where = ", ".join(f"{n}:{ln}" for n, ln in hits[:3])
+            out.append(Check("relaunch", "warning",
+                             f"sys.executable is started at {where}; in the exe it is the exe itself, so this "
+                             "opens the app again (windows that close and reopen)",
+                             "only do it when not frozen: if not getattr(sys, 'frozen', False): ..."))
     if not entry.is_file():
         out.append(Check("entry", "failed", f"entry script not found: {entry}", "set entry to your main script"))
     else:

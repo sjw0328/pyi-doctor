@@ -54,8 +54,71 @@ def pyinstaller_version() -> Optional[str]:
         return None
 
 
+# Runtime hook added to every build: a child process started by ``multiprocessing`` (also used inside
+# libraries) runs the exe again with ``--multiprocessing-fork``. Without ``freeze_support()`` in the app,
+# that child starts the whole app again: windows that close and reopen, or open without end.
+FREEZE_SUPPORT_HOOK = """\
+# added by pyi-doctor: a multiprocessing child must not start a second copy of the app.
+# As in Python's own spawn children, the app script runs as __mp_main__ (its functions are defined,
+# the `if __name__ == "__main__":` part is skipped); then the child's work runs.
+import sys
+if len(sys.argv) >= 2 and sys.argv[1] == "--multiprocessing-fork":
+    import atexit
+    import os
+    import multiprocessing
+    import multiprocessing.process
+    import multiprocessing.spawn
+
+    multiprocessing.process.ORIGINAL_DIR = None
+    _pyi_doctor_state = {{"done": False}}
+    _pyi_doctor_spawn_main = multiprocessing.spawn.spawn_main
+
+    def _pyi_doctor_mark(*args, **kwargs):
+        _pyi_doctor_state["done"] = True
+        return _pyi_doctor_spawn_main(*args, **kwargs)
+
+    multiprocessing.spawn.spawn_main = _pyi_doctor_mark
+
+    def _pyi_doctor_child():
+        if _pyi_doctor_state["done"]:  # the app called freeze_support() itself
+            return
+        code = 0
+        try:
+            multiprocessing.freeze_support()
+        except SystemExit as exc:
+            code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        for stream in (sys.stdout, sys.stderr):
+            try:
+                stream.flush()
+            except Exception:
+                pass
+        os._exit(code)
+
+    atexit.register(_pyi_doctor_child)
+    __name__ = "__mp_main__"
+    __file__ = os.path.normpath(os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(sys.executable)), {script!r}))
+elif "-c" in sys.argv[1:]:
+    # multiprocessing helper processes (resource tracker, fork server): run only their code
+    _pyi_doctor_i = sys.argv.index("-c")
+    if _pyi_doctor_i + 1 < len(sys.argv) and sys.argv[_pyi_doctor_i + 1].startswith((
+            "from multiprocessing.resource_tracker import main",
+            "from multiprocessing.forkserver import main",
+            "import sys; from multiprocessing.forkserver import main")):
+        exec(sys.argv[_pyi_doctor_i + 1])
+        sys.exit()
+"""
+
+
+def write_runtime_hook(work: Path, script: str = "main.py") -> Path:
+    """Write :data:`FREEZE_SUPPORT_HOOK` for the entry script named ``script`` into ``work``; returns its path."""
+    path = Path(work) / "pyi_doctor_rth_freeze_support.py"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(FREEZE_SUPPORT_HOOK.format(script=script), encoding="utf-8")
+    return path
+
+
 def build_command(project: Project, *, onefile: bool, version_file: Optional[Path] = None,
-                  work: Optional[Path] = None) -> List[str]:
+                  work: Optional[Path] = None, runtime_hook: Optional[Path] = None) -> List[str]:
     """Return the PyInstaller command line for one build mode (``work``: PyInstaller work folder)."""
     mode = "onefile" if onefile else "onedir"
     dist = project.output_path / ("onefile" if onefile else "portable")
@@ -86,6 +149,8 @@ def build_command(project: Project, *, onefile: bool, version_file: Optional[Pat
         cmd += ["--icon", str(project.icon_path)]
     if version_file is not None:
         cmd += ["--version-file", str(version_file)]
+    if runtime_hook is not None:
+        cmd += ["--runtime-hook", str(runtime_hook)]
     for mod in project.hidden_imports:
         cmd += ["--hidden-import", mod]
     for mod in project.excludes:
@@ -210,7 +275,8 @@ def build(project: Project, *, onefile: bool = False, timeout: Optional[float] =
         version_file = None
         if sys.platform == "win32":
             version_file = write_version_file(project, work / "version_info.txt")
-        cmd = build_command(project, onefile=onefile, version_file=version_file, work=work)
+        hook = write_runtime_hook(work, project.entry_path.stem + ".py")
+        cmd = build_command(project, onefile=onefile, version_file=version_file, work=work, runtime_hook=hook)
         log = work / "pyinstaller.log"
         try:
             run_logged(cmd, cwd=Path(project.root), log_path=log, what=f"PyInstaller ({mode})", timeout=timeout)

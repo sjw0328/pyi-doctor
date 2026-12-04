@@ -43,6 +43,8 @@ CHECK_DETAIL = {
     "cross": "Limits of --target win (no tkinter, wheels only, ...).",
     "config": "Whether the settings could be loaded.",
     "imports": "Packages the entry script imports that the build Python does not have.",
+    "relaunch": "The script starts sys.executable; in the exe that is the exe itself, so the app opens again. "
+                "Guard it with: if not getattr(sys, 'frozen', False).",
     "folder": "The project folder should be the app's own folder, not the desktop or downloads folder.",
 }
 

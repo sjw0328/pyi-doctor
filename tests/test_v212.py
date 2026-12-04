@@ -161,3 +161,33 @@ def test_smoke_copy_failure_is_result(tmp_path, monkeypatch):
     monkeypatch.setattr(smoke, "_stage", boom)
     r = smoke.run(exe)
     assert not r.ok and r.status == "error" and "Access is denied" in r.message
+
+
+def test_freeze_support_hook_in_command(tmp_path):
+    """2.1.4: every build gets the multiprocessing runtime hook (app reopening in a loop)."""
+    p = _project(tmp_path)
+    hook = portable.write_runtime_hook(tmp_path / "w")
+    cmd = portable.build_command(p, onefile=False, runtime_hook=hook)
+    assert cmd[cmd.index("--runtime-hook") + 1] == str(hook)
+    assert "--multiprocessing-fork" in hook.read_text()
+    compile(hook.read_text(), "hook", "exec")
+
+
+def test_relaunch_lines(tmp_path):
+    from pyi_doctor.autodetect import relaunch_lines
+
+    app = tmp_path / "app.py"
+    app.write_text("import subprocess, sys\nimport helper\n"
+                   "subprocess.Popen([sys.executable, '-m', 'pip', 'install', 'x'])\n")
+    (tmp_path / "helper.py").write_text("import os, sys\nos.execv(sys.executable, [sys.executable] + sys.argv)\n")
+    assert relaunch_lines(app) == [("app.py", 3), ("helper.py", 2)]
+    app.write_text("import subprocess, sys\nif not getattr(sys, 'frozen', False):\n"
+                   "    subprocess.run([sys.executable, '-V'])\n")
+    assert relaunch_lines(app) == []
+    v = easy.result_view(Report(project={"name": "A", "version": "1"}),
+                         Project(entry="app.py", name="A", root=tmp_path), "ko")
+    assert v["todo"] == [] or "sys.executable" not in v["todo"][0]
+    app.write_text("import subprocess, sys\nsubprocess.run([sys.executable, '-V'])\n")
+    v = easy.result_view(Report(project={"name": "A", "version": "1"}),
+                         Project(entry="app.py", name="A", root=tmp_path), "ko")
+    assert v["todo"][0].startswith("스크립트가 sys.executable") and "app.py 2번째 줄" in v["todo"][0]

@@ -1002,8 +1002,10 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
                 if kind == "log":
                     self._write(self.log, str(payload))
                     if self.easy_running:
-                        from .easy import progress_from_log
+                        from .easy import progress_from_log, t as easy_t
 
+                        if str(payload).startswith("Smoke testing"):
+                            self.easy_status.set(easy_t("smoke_running", self.lang))
                         frac = progress_from_log(str(payload), self.easy_done)
                         if frac is not None:
                             self.easy_progress.stop()

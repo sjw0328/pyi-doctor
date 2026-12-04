@@ -13,7 +13,7 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Union
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 ENTRY_CANDIDATES = (
     "main.py", "app.py", "__main__.py", "run.py", "gui.py", "start.py", "launcher.py", "cli.py",
@@ -109,6 +109,45 @@ def app_imports(entry: Path) -> Set[str]:
         if p.resolve() != entry and p.stem in mods:
             mods |= imported_modules(p)
     return mods
+
+
+_RUNNERS = {"Popen", "run", "call", "check_call", "check_output", "execv", "execl", "execvp", "execlp",
+            "spawnv", "spawnl", "startfile", "ShellExecuteW", "ShellExecute", "system"}
+
+
+def relaunch_lines(entry: Path) -> List[Tuple[str, int]]:
+    """Places where the entry script (or a script next to it that it imports) starts ``sys.executable``.
+
+    Frozen, ``sys.executable`` is the exe itself, so ``subprocess.run([sys.executable, ...])`` (restart,
+    elevation, ``pip install`` at run time) opens the app again. Files that mention ``frozen`` are skipped
+    (they usually handle it). Returns ``(file name, line)`` pairs.
+    """
+    entry = Path(entry).resolve()
+    files = [entry]
+    mods = imported_modules(entry)
+    files += [p for p in local_scripts(entry.parent) if p.resolve() != entry and p.stem in mods]
+    out: List[Tuple[str, int]] = []
+    for f in files:
+        text = _read(f)
+        if "sys.executable" not in text or "frozen" in text:
+            continue
+        try:
+            tree = ast.parse(text, filename=str(f))
+        except (SyntaxError, ValueError):
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func
+            name = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
+            if name not in _RUNNERS:
+                continue
+            for sub in ast.walk(node):
+                if (isinstance(sub, ast.Attribute) and sub.attr == "executable"
+                        and isinstance(sub.value, ast.Name) and sub.value.id == "sys"):
+                    out.append((f.name, node.lineno))
+                    break
+    return sorted(set(out), key=lambda x: (x[0], x[1]))
 
 
 def local_scripts(root: Path) -> List[Path]:
