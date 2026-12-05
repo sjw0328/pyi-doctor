@@ -481,6 +481,25 @@ def _make_mypy_helper(site: Site) -> types.ModuleType:
     return m
 
 
+def _make_setuptools_helper(site: Site) -> types.ModuleType:
+    """``PyInstaller.utils.hooks.setuptools`` answered from the Windows wheels (setuptools is rarely one)."""
+    m = types.ModuleType("PyInstaller.utils.hooks.setuptools")
+    ver = site.dist_version("setuptools")
+    info = types.SimpleNamespace()
+    info.available = ver is not None
+    try:
+        info.version = tuple(int(x) for x in re.findall(r"\d+", ver or "")[:2]) if ver else None
+    except ValueError:  # pragma: no cover
+        info.version = None
+    # Vendored distutils replaces the stdlib one from setuptools 60; the alias hooks only matter then.
+    info.distutils_vendored = bool(info.available and info.version and info.version >= (60, 0))
+    info.distutils_modules = []
+    info.setuptools_vendored_modules = []
+    info.get_distutils_aliases = lambda: []
+    m.setuptools_info = info
+    return m
+
+
 class HookRunner:
     def __init__(self, site: Site, hook_dirs: Sequence[Path], pre_dirs: Sequence[Path]):
         self.site = site
@@ -502,6 +521,7 @@ class HookRunner:
             "os": _make_os(),
             "sysconfig": _make_sysconfig(),
             "_pyinstaller_hooks_contrib.utils.mypy": _make_mypy_helper(site),
+            "PyInstaller.utils.hooks.setuptools": _make_setuptools_helper(site),
         }
 
     def find(self, module: str) -> Optional[Path]:
@@ -522,7 +542,9 @@ class HookRunner:
             if "PyInstaller.utils.hooks.setuptools import pre_safe_import_module" in src:
                 continue
             if module == "_pyi_rth_utils":
-                continue  # handled by putting PyInstaller's fake-modules folder on the search path
+                continue
+            if module == "distutils" and (sys.version_info < (3, 12) or self.site.dist_version("setuptools") is None):
+                continue  # aliases setuptools' vendored distutils on 3.12+ only; stdlib distutils otherwise  # handled by putting PyInstaller's fake-modules folder on the search path
             return f"{module}: needs PyInstaller pre-import hook {d.name}/{f.name}"
         return None
 

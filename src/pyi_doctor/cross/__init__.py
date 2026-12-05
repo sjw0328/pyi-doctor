@@ -162,6 +162,11 @@ def prepare_windows(
     problems = []
     if project.pyinstaller_args:
         problems.append("pyinstaller_args are not supported by the cross build")
+    from ..preflight import free_threaded
+
+    if free_threaded():
+        problems.append("free-threaded Python (no GIL): run the cross build with the regular build of the same "
+                        "Python version (the python.org embeddable package is the regular build)")
     if project.icon_path and project.icon_path.suffix.lower() != ".ico":
         problems.append(f"icon must be an .ico file for the cross build: {project.icon_path.name}")
     if problems:

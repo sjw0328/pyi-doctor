@@ -67,6 +67,46 @@ def _download(url: str, dest: Path, timeout: float = 300) -> Path:
     return dest
 
 
+# Last python.org release of each security-only branch that shipped Windows
+# binaries (security-only releases are source-only). Tried before listing
+# python.org, so these branches need no probing of newer, source-only folders.
+LAST_WINDOWS_BINARY = {
+    "3.9": "3.9.13",
+    "3.10": "3.10.11",
+    "3.11": "3.11.9",
+    "3.12": "3.12.10",
+}
+
+
+def _vkey(v: str) -> List[int]:
+    return [int(x) for x in v.split(".")]
+
+
+def running_version() -> str:
+    """This interpreter's version as python.org names it: ``3.15.2``, ``3.16.0a2``, ``3.16.0rc1``."""
+    v = sys.version_info
+    base = f"{v.major}.{v.minor}.{v.micro}"
+    if v.releaselevel == "final":
+        return base
+    tag = {"alpha": "a", "beta": "b", "candidate": "rc"}.get(v.releaselevel, v.releaselevel)
+    return f"{base}{tag}{v.serial}"
+
+
+def is_prerelease(ver: str) -> bool:
+    return bool(re.search(r"\d(a|b|rc)\d+$", ver))
+
+
+def embed_urls(ver: str) -> List[str]:
+    """Download URLs to try for the amd64 embeddable package of ``ver``.
+
+    Python 3.16 renamed ``-embed-amd64.zip`` to ``-embeddable-amd64.zip``
+    (3.15 ships both); prereleases live in the folder of their final version.
+    """
+    folder = re.match(r"\d+\.\d+\.\d+", ver).group(0)
+    base = f"{PY_FTP}{folder}/python-{ver}"
+    return [f"{base}-embed-amd64.zip", f"{base}-embeddable-amd64.zip"]
+
+
 def embed_versions(minor: str) -> List[str]:
     """Patch releases of ``minor`` (e.g. ``"3.13"``) listed on python.org, newest first."""
     try:
@@ -75,14 +115,40 @@ def embed_versions(minor: str) -> List[str]:
     except (urllib.error.URLError, OSError) as exc:
         raise BuildError(f"cannot list {PY_FTP}: {exc}") from exc
     found = set(re.findall(r'href="(' + re.escape(minor) + r'\.\d+)/"', html))
-    return sorted(found, key=lambda v: [int(x) for x in v.split(".")], reverse=True)
+    return sorted(found, key=_vkey, reverse=True)
+
+
+def embed_candidates(minor: str) -> List[str]:
+    """Patch releases to try for ``minor``, newest first.
+
+    A security-only branch with a known last binary release gets only that
+    release. Otherwise every listed release is returned (newest first), so
+    a run of source-only security releases does not hide the last release
+    with a Windows embeddable package.
+    """
+    if minor == f"{sys.version_info.major}.{sys.version_info.minor}" and sys.version_info.releaselevel != "final":
+        # Bytecode can change between alphas/betas: only the same prerelease matches.
+        return [running_version()]
+    pinned = LAST_WINDOWS_BINARY.get(minor)
+    if pinned:
+        return [pinned]
+    return embed_versions(minor)
+
+
+def _local_embeds(root: Path, minor: str) -> List[str]:
+    return sorted((p.name for p in root.glob(minor + ".*")
+                   if re.fullmatch(re.escape(minor) + r"\.\d+", p.name) and (p / "stdlib").is_dir()),
+                  key=_vkey, reverse=True)
 
 
 def embed_python(version: Optional[str] = None, *, cache: Optional[Path] = None, log: Optional[Logger] = None) -> Path:
     """Return a folder with the extracted embeddable package and ``stdlib/`` (its zip, extracted).
 
     ``version`` must match the build machine's Python minor version, because
-    the app's bytecode is compiled by the build machine's interpreter.
+    the app's bytecode is compiled by the build machine's interpreter. Without
+    ``version`` the newest patch release of that minor version that has a
+    Windows embeddable package is used; a cached copy is reused when it is
+    that release, or when python.org cannot be reached.
     """
     say = log or (lambda m: None)
     minor = f"{sys.version_info.major}.{sys.version_info.minor}"
@@ -91,36 +157,53 @@ def embed_python(version: Optional[str] = None, *, cache: Optional[Path] = None,
             [f"python_version {version} differs from the build Python {minor}; run pyi-doctor with that Python version"]
         )
     root = cache_dir(cache) / "embed"
+    local = _local_embeds(root, minor) if root.is_dir() else []
+    if sys.version_info.releaselevel != "final":
+        local = [running_version()] if (root / running_version() / "stdlib").is_dir() else []
+        if version and version != running_version():
+            raise CrossBuildUnsupported(
+                [f"python_version {version} differs from the build Python {running_version()} (a prerelease); "
+                 "a prerelease needs its own embeddable package"])
     if version and version.count(".") == 2:
         candidates = [version]
     else:
-        local = sorted((p.name for p in root.glob(minor + ".*") if (p / "stdlib").is_dir()),
-                       key=lambda v: [int(x) for x in v.split(".")], reverse=True)
-        if local:
-            return root / local[0]
-        candidates = embed_versions(minor)[:8]
+        try:
+            candidates = embed_candidates(minor)
+        except BuildError:
+            if local:
+                say(f"python.org not reachable; using cached Windows embeddable Python {local[0]}")
+                return root / local[0]
+            raise
     for ver in candidates:
         folder = root / ver
         if (folder / "stdlib").is_dir():
             return folder
-        url = f"{PY_FTP}{ver}/python-{ver}-embed-amd64.zip"
-        if not _http_ok(url):
+        url = next((u for u in embed_urls(ver) if _http_ok(u)), None)
+        if not url:
             continue  # security-only releases ship no Windows binaries
         say(f"Downloading Windows embeddable Python {ver} ...")
-        archive = _download(url, root / f"python-{ver}-embed-amd64.zip")
-        tmp = root / (ver + ".tmp")
+        tag = f"{os.getpid()}"
+        archive = _download(url, root / f"python-{ver}-embed-amd64.{tag}.zip")
+        tmp = root / f"{ver}.{tag}.tmp"
         shutil.rmtree(tmp, ignore_errors=True)
-        with zipfile.ZipFile(archive) as zf:
-            zf.extractall(tmp)
-        stdzip = tmp / f"python{py_tag()}.zip"
-        if not stdzip.is_file():
-            raise BuildError(f"{archive.name}: python{py_tag()}.zip not found inside")
-        with zipfile.ZipFile(stdzip) as zf:
-            zf.extractall(tmp / "stdlib")
-        shutil.rmtree(folder, ignore_errors=True)
-        tmp.replace(folder)
-        archive.unlink(missing_ok=True)
+        try:
+            with zipfile.ZipFile(archive) as zf:
+                zf.extractall(tmp)
+            stdzip = tmp / f"python{py_tag()}.zip"
+            if not stdzip.is_file():
+                raise BuildError(f"{archive.name}: python{py_tag()}.zip not found inside")
+            with zipfile.ZipFile(stdzip) as zf:
+                zf.extractall(tmp / "stdlib")
+            if not (folder / "stdlib").is_dir():  # another process may have finished first
+                shutil.rmtree(folder, ignore_errors=True)
+                tmp.replace(folder)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+            archive.unlink(missing_ok=True)
         return folder
+    if local:
+        say(f"no newer Windows embeddable package found; using cached Python {local[0]}")
+        return root / local[0]
     raise BuildError(f"no Windows embeddable package found on python.org for Python {minor}")
 
 
@@ -153,7 +236,7 @@ def pyinstaller_windows(*, cache: Optional[Path] = None, log: Optional[Logger] =
     if (folder / "PyInstaller" / "bootloader" / "Windows-64bit-intel" / "run.exe").is_file():
         return folder / "PyInstaller"
     say(f"Downloading PyInstaller {ver} Windows wheel ...")
-    dl = folder.parent / (ver + ".download")
+    dl = folder.parent / f"{ver}.{os.getpid()}.download"
     shutil.rmtree(dl, ignore_errors=True)
     dl.mkdir(parents=True)
     proc = _pip(["download", f"pyinstaller=={ver}", "--no-deps", "--only-binary=:all:", "--platform", PLATFORM,
@@ -161,13 +244,17 @@ def pyinstaller_windows(*, cache: Optional[Path] = None, log: Optional[Logger] =
     wheels = list(dl.glob("*.whl"))
     if proc.returncode != 0 or not wheels:
         raise BuildError(f"could not download the PyInstaller {ver} win_amd64 wheel", tail(proc.stdout or ""))
-    tmp = folder.parent / (ver + ".tmp")
+    tmp = folder.parent / f"{ver}.{os.getpid()}.tmp"
     shutil.rmtree(tmp, ignore_errors=True)
-    with zipfile.ZipFile(wheels[0]) as zf:
-        zf.extractall(tmp)
-    shutil.rmtree(folder, ignore_errors=True)
-    tmp.replace(folder)
-    shutil.rmtree(dl, ignore_errors=True)
+    try:
+        with zipfile.ZipFile(wheels[0]) as zf:
+            zf.extractall(tmp)
+        if not (folder / "PyInstaller" / "bootloader" / "Windows-64bit-intel" / "run.exe").is_file():
+            shutil.rmtree(folder, ignore_errors=True)
+            tmp.replace(folder)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.rmtree(dl, ignore_errors=True)
     return folder / "PyInstaller"
 
 

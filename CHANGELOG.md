@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.2.0 - 2026-12-05
+
+Python versions up to 3.15 and 3.16 prereleases
+
+- Python 3.15 is supported (classifier, CI). The PyInstaller dependency now has a minimum per Python version: 6.10 for 3.13, 6.15 for 3.14, 6.21 for 3.15 (the first releases whose `Requires-Python` includes them).
+- `pyi-doctor check` compares the installed PyInstaller with the running Python. Too old for this Python: `failed` with the upgrade command. Python newer than every PyInstaller release (3.16 prereleases): `warning`; builds may work but are untested upstream. Library: `pyi_doctor.preflight.pyinstaller_support()`.
+- Python 3.16 prereleases (tested with 3.16.0a2): native builds and the cross build work. pip refuses PyInstaller on 3.16 until PyInstaller supports it; install it with `pip install --ignore-requires-python pyinstaller`.
+
+Cross build (`--target win`)
+
+- Fixed: on Python 3.9, 3.10 and 3.11 the cross build stopped with "no Windows embeddable package found". Security-only releases ship no Windows files, and the last release with them was more than 8 releases back. The last binary releases of the security-only branches (3.9.13, 3.10.11, 3.11.9, 3.12.10) are now pinned, and other branches try every listed release instead of the newest 8.
+- The newest patch release with an embeddable package is used even when an older one is cached (for example 3.14.10 instead of a cached 3.14.6). Without network access the newest cached one is used.
+- Python 3.16 renamed the package to `python-X.Y.Z-embeddable-amd64.zip`; both names are tried. A prerelease Python (`3.16.0a2`) uses the package of the same prerelease, because bytecode can change between prereleases.
+- Fixed: on Python 3.9–3.11 the cross build stopped on the `distutils` hooks ("needs PyInstaller pre-import hook"). The pre-import hook only matters for setuptools' vendored distutils on 3.12+, and `PyInstaller.utils.hooks.setuptools` is now answered from the Windows wheels.
+- A free-threaded Python (`python3.14t`) stops the cross build with a clear reason; the embeddable package is the regular build.
+- Two builds running at the same time no longer share temporary download folders in the cache.
+
+Start test
+
+- Under Wine, Python 3.15+ `calendar` (imported by `http.cookiejar`, `requests`, ...) fails with "Invalid format string" because Wine's C runtime rejects the `%OB` format. The start test adds a note to confirm on real Windows.
+
+Tested
+
+- Linux: full test suite (320 tests, including real PyInstaller builds and cross builds started under Wine 11) with Python 3.9.25, 3.10.22, 3.11.18, 3.12.16, 3.13.18, 3.14.10, 3.15.2 and 3.16.0a2.
+- Windows Python 3.15.2 and 3.16.0a2 under Wine 11: `pyi-doctor build` of `examples/hello` (onedir, onefile, start test, Inno Setup 7.1.1 download, installer), then the installer was run and the installed app started.
+
 ## 2.1.7 - 2026-12-05
 
 Tested on Windows builds (Python 3.12 under Wine 11) with a PySide6 app (`hinge_demo.py`: PySide6, numpy, OpenCV). The onedir, onefile and installer builds were made, the installer was run, and the app was started.

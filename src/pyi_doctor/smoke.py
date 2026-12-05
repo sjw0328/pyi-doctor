@@ -197,6 +197,10 @@ def run_command(
     if res.dll_errors and _under_wine():
         res.suggestions.append("running under Wine: Wine lacks some Windows system DLLs and APIs (for example "
                                "icuuc.dll, which Qt 6 needs); confirm a DLL error on real Windows")
+    if "calendar.py" in text and "Invalid format string" in text and _under_wine():
+        res.suggestions.append("running under Wine: Python 3.15+ 'calendar' (also imported by http.cookiejar, "
+                               "requests, ...) fails under Wine because Wine's C runtime rejects the '%OB' date "
+                               "format; confirm on real Windows")
     if error_window:
         res.message = f"error dialog shown: {error_window!r}"
     elif alive:

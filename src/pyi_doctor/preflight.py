@@ -18,7 +18,65 @@ from typing import List, Optional
 from .config import Project
 
 INNO_SETUP_URL = "https://jrsoftware.org/isdl.php"
+
+# First PyInstaller release whose Requires-Python includes each Python minor
+# version (from PyPI metadata). Older PyInstaller releases do not support it.
+PYINSTALLER_MIN = {
+    (3, 13): "6.10.0",
+    (3, 14): "6.15.0",
+    (3, 15): "6.21.0",
+}
 _LABEL = {"ok": "OK", "info": "INFO", "warning": "WARN", "failed": "FAIL"}
+
+
+def _vtuple(v: str) -> tuple:
+    import re
+
+    return tuple(int(x) for x in re.findall(r"\d+", v.split("+")[0])[:3])
+
+
+def pyinstaller_support(version: Optional[str], requires_python: Optional[str] = None,
+                        py: Optional[tuple] = None) -> Optional[str]:
+    """Why the installed PyInstaller does not fit this Python, or ``None`` when it does (or is unknown).
+
+    Uses the PyInstaller release's own ``Requires-Python`` when given, else
+    :data:`PYINSTALLER_MIN`.
+    """
+    py = tuple(py or sys.version_info[:2])
+    pyname = f"{py[0]}.{py[1]}"
+    if not version:
+        return None
+    if requires_python:
+        try:
+            from packaging.specifiers import SpecifierSet
+
+            if not SpecifierSet(requires_python).contains(f"{pyname}.0", prereleases=True):
+                newer = max(PYINSTALLER_MIN) < py[:2]
+                return (f"PyInstaller {version} supports Python {requires_python}, not {pyname}"
+                        + ("; no PyInstaller release supports this Python yet" if newer else ""))
+            return None
+        except Exception:
+            pass
+    need = PYINSTALLER_MIN.get(py[:2])
+    if need and _vtuple(version) < _vtuple(need):
+        return f"PyInstaller {version} is older than {need}, the first release for Python {pyname}"
+    return None
+
+
+def _pyinstaller_requires_python() -> Optional[str]:
+    try:
+        from importlib.metadata import metadata
+
+        return metadata("pyinstaller").get("Requires-Python")
+    except Exception:
+        return None
+
+
+def free_threaded() -> bool:
+    """True on a free-threaded (no-GIL) CPython build such as ``python3.14t``."""
+    import sysconfig
+
+    return bool(sysconfig.get_config_var("Py_GIL_DISABLED"))
 
 
 @dataclass
@@ -66,8 +124,24 @@ def environment_checks(*, target: str = "native") -> List[Check]:
     else:
         out.append(Check("python", "ok", py))
 
+    if target == "win" and free_threaded():
+        out.append(Check("python", "failed", "free-threaded Python (no GIL) cannot be used for the cross build",
+                         "run pyi-doctor with the regular (GIL) build of the same Python version; "
+                         "the python.org embeddable package is the regular build"))
+
     if pyinstaller_available():
-        out.append(Check("pyinstaller", "ok", f"PyInstaller {pyinstaller_version() or '?'}"))
+        ver = pyinstaller_version()
+        problem = pyinstaller_support(ver, _pyinstaller_requires_python())
+        if problem and "yet" in problem:
+            # Python newer than every PyInstaller release (a 3.16 prerelease, say): may work, unsupported upstream.
+            out.append(Check("pyinstaller", "warning", problem + "; builds may work but are untested upstream",
+                             "use a released Python for builds you distribute; on this Python, pip needs "
+                             "'pip install --ignore-requires-python pyinstaller'"))
+        elif problem:
+            out.append(Check("pyinstaller", "failed", problem,
+                             f"{Path(sys.executable).name} -m pip install -U pyinstaller"))
+        else:
+            out.append(Check("pyinstaller", "ok", f"PyInstaller {ver or '?'}"))
     else:
         out.append(Check("pyinstaller", "failed", "PyInstaller is not installed in this Python",
                          f"{Path(sys.executable).name} -m pip install pyinstaller"))

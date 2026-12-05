@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"   # the exe uses this Python minor version
+          python-version: "3.14"   # the exe uses this Python minor version (3.9-3.15)
       - run: python -m pip install pyi-doctor
       - name: Cross-build Windows exe
         run: pyi-doctor build --target win --no-defender
@@ -45,7 +45,7 @@ jobs:
           path: dist
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - run: python -m pip install pyi-doctor
       - name: Start each exe outside any Python environment
         shell: pwsh

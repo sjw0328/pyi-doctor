@@ -60,7 +60,7 @@ onedir 빌드만 필수이고, 나머지 단계는 각자 상태를 기록하므
 pip install pyi-doctor
 ```
 
-요구 사항: Python 3.9+, PyInstaller 6+(의존성으로 설치). 설치 프로그램 단계는 Windows와 [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 이상이 필요합니다. Inno Setup은 동봉하지 않습니다. 설치된 사본(`PYI_DOCTOR_ISCC`, `PATH`, Inno Setup 6/7 기본 폴더)을 찾지 못하면 `build`가 공식 [jrsoftware/issrc GitHub 릴리스](https://github.com/jrsoftware/issrc/releases)에서 Inno Setup 7.1.1 설치 파일을 내려받아 pyi-doctor에 고정된 SHA-256 값과 비교한 뒤, 포터블·현재 사용자 모드(`/VERYSILENT /CURRENTUSER /PORTABLE=1`)로 pyi-doctor 캐시(`~/.cache/pyi-doctor/inno-setup`, 또는 `PYI_DOCTOR_CACHE`)에 풉니다. github.com 접속과 약 15MB가 필요하며 관리자 권한은 요청하지 않습니다. `--no-inno-download`, `build_all(..., inno_download=False)`, `PYI_DOCTOR_NO_INNO_DOWNLOAD=1`로 끌 수 있습니다. Inno Setup은 자체 라이선스를 따르는 제3자 소프트웨어이므로, 사용 전에 약관(다운로드 페이지의 [상업적 사용 안내](https://jrsoftware.org/isdl.php) 포함)을 확인하세요. GitHub 업로드는 [GitHub CLI](https://cli.github.com/)가 필요합니다.
+요구 사항: Python 3.9~3.15, PyInstaller 6+(의존성으로 설치. 최소 버전은 파이썬에 따라 3.13은 6.10, 3.14는 6.15, 3.15는 6.21). Python 3.16 프리릴리스(3.16.0a2로 확인)는 아직 지원하는 PyInstaller 릴리스가 없어 먼저 `pip install --ignore-requires-python pyinstaller`로 설치해야 합니다. `pyi-doctor check`가 경고로 알리며, 프리릴리스 파이썬으로 만든 빌드는 배포용으로 권장하지 않습니다. 설치 프로그램 단계는 Windows와 [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 이상이 필요합니다. Inno Setup은 동봉하지 않습니다. 설치된 사본(`PYI_DOCTOR_ISCC`, `PATH`, Inno Setup 6/7 기본 폴더)을 찾지 못하면 `build`가 공식 [jrsoftware/issrc GitHub 릴리스](https://github.com/jrsoftware/issrc/releases)에서 Inno Setup 7.1.1 설치 파일을 내려받아 pyi-doctor에 고정된 SHA-256 값과 비교한 뒤, 포터블·현재 사용자 모드(`/VERYSILENT /CURRENTUSER /PORTABLE=1`)로 pyi-doctor 캐시(`~/.cache/pyi-doctor/inno-setup`, 또는 `PYI_DOCTOR_CACHE`)에 풉니다. github.com 접속과 약 15MB가 필요하며 관리자 권한은 요청하지 않습니다. `--no-inno-download`, `build_all(..., inno_download=False)`, `PYI_DOCTOR_NO_INNO_DOWNLOAD=1`로 끌 수 있습니다. Inno Setup은 자체 라이선스를 따르는 제3자 소프트웨어이므로, 사용 전에 약관(다운로드 페이지의 [상업적 사용 안내](https://jrsoftware.org/isdl.php) 포함)을 확인하세요. GitHub 업로드는 [GitHub CLI](https://cli.github.com/)가 필요합니다.
 
 ## 설정 없이 시작하기
 
@@ -190,7 +190,7 @@ single = build_windows(project, onefile=True)    # dist/onefile/MyApp.exe
 
 아래 경우에는 파일을 쓰기 전에 이유 목록과 함께 중단합니다: 64비트 윈도우(x64) 외 대상(32비트·ARM64), 해당 파이썬 버전용 `win_amd64`·순수 파이썬 wheel이 PyPI에 없는 패키지, 패키지 import가 필요하거나 `hook(hook_api)`를 쓰는 등 파일로 대체할 수 없는 hook, tkinter(customtkinter 포함; 임베디드 배포판에 Tcl/Tk 없음), wheel에도 없고 알려진 윈도우 시스템 DLL도 아닌 DLL.
 
-리눅스, 파이썬 3.13에서(종단 테스트는 3.12에서도 통과) 표준 라이브러리(ssl·sqlite3·ctypes), requests, PyYAML, click, rich, tqdm, colorama, charset-normalizer, Pillow, pydantic 2, psutil, orjson, pywin32를 빌드해 Wine 9에서 onedir·onefile로 실행을 확인했습니다. numpy는 빌드는 되었으나 Wine 9에서는 실행할 수 없었습니다. 그 밖의 패키지는 확인하지 않았고, 실제 윈도우에서의 결과는 다를 수 있습니다.
+크로스 빌드 종단 테스트(json·sqlite3·ssl·colorama, Wine 11에서 exe 실행)는 리눅스의 Python 3.9.25, 3.10.22, 3.11.18, 3.12.16, 3.13.18, 3.14.10, 3.15.2, 3.16.0a2에서 통과합니다. 임베디드 배포판은 같은 minor 버전 중 윈도우 파일이 있는 가장 최신 패치를 씁니다(보안 패치 전용 릴리스는 소스만 있어 3.9~3.12는 3.9.13·3.10.11·3.11.9·3.12.10). 프리릴리스 파이썬은 같은 프리릴리스의 임베디드 배포판을 씁니다. 이전에 리눅스, 파이썬 3.13에서 표준 라이브러리(ssl·sqlite3·ctypes), requests, PyYAML, click, rich, tqdm, colorama, charset-normalizer, Pillow, pydantic 2, psutil, orjson, pywin32를 빌드해 Wine 9에서 onedir·onefile로 실행을 확인했습니다. numpy는 빌드는 되었으나 Wine 9에서는 실행할 수 없었습니다. 그 밖의 패키지는 확인하지 않았고, 실제 윈도우에서의 결과는 다를 수 있습니다.
 
 ## 설정
 
@@ -269,7 +269,7 @@ pyi-doctor는 코드를 난독화·암호화하거나 검사를 피하도록 숨
 
 `examples/hello`, Linux x86_64, Python 3.13, PyInstaller 6.22.3 기준(설치 프로그램 단계는 Windows 전용이라 제외): onedir 4.5초, onefile 12.2초, 라이선스·SBOM 0.8초, 스모크 테스트 0.6초, 진단 0.1초 미만, 릴리스 정리 1.5초, **합계 19.7초**.
 
-테스트: 286개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), CI는 Linux·Windows에서 Python 3.9~3.14로 유닛 테스트를, Linux에서 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
+테스트: 320개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), 리눅스의 Python 3.9~3.15와 3.16.0a2에서 통과합니다. 윈도우 전체 과정(onedir·onefile·실행 테스트·Inno Setup 다운로드와 설치 프로그램·설치된 앱 실행)도 Wine 11에서 Windows Python 3.15.2와 3.16.0a2로 확인했습니다. CI는 Linux·Windows에서 Python 3.9~3.15로 유닛 테스트를, Linux에서 버전별 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
 
 ## 알려진 한계
 
