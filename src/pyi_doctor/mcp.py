@@ -64,7 +64,9 @@ TOOLS = [
             "write": {**_B, "description": "with fix: save added settings to pyproject.toml"},
             "defender": {**_B, "description": "Microsoft Defender scan on Windows (default true)"},
             "requirements": {"type": "array", "items": _S,
-                             "description": "target win: requirement strings or '-r file.txt'"}}},
+                             "description": "target win: requirement strings or '-r file.txt'"},
+            "python": {**_S, "description": "build with this Python version, e.g. '3.14' or '3.16.0a2' "
+                                            "(installed or downloaded with uv; the exe gets this version)"}}},
     },
     {
         "name": "diagnose",
@@ -150,6 +152,12 @@ def tool_build(args: Dict[str, Any]) -> Dict[str, Any]:
 
     project = _project(args)
     target = args.get("target") or "native"
+    if args.get("python"):
+        from . import pyswitch
+
+        version = pyswitch.parse_version(args["python"])
+        if not pyswitch.is_running(version):
+            return _build_other_python(version, project, args, target)
     failed = [c.to_dict() for c in preflight.run_checks(project, target=target) if c.status == "failed"]
     if failed:
         return {"ok": False, "stopped": "check", "problems": failed}
@@ -175,6 +183,33 @@ def tool_build(args: Dict[str, Any]) -> Dict[str, Any]:
 
         out["saved_to"] = str(save_fixes(project, applied))
     return out
+
+
+def _build_other_python(version: str, project, args: Dict[str, Any], target: str) -> Dict[str, Any]:
+    from . import pyswitch
+
+    argv = [str(Path(args.get("path") or Path.cwd()).resolve()), "--json", "--brief", "--target", target]
+    if args.get("onefile"):
+        argv.append("--onefile")
+    if args.get("installer") is False:
+        argv.append("--no-installer")
+    if args.get("defender") is False:
+        argv.append("--no-defender")
+    if args.get("fix"):
+        argv += ["--fix", "--max-rounds", str(int(args.get("max_rounds") or 4))] + (["--write"] if args.get("write") else [])
+    files = []
+    for r in args.get("requirements") or []:
+        if str(r).startswith("-r"):
+            files.append(Path(str(r)[2:].strip()))
+    code, out = pyswitch.run_build(version, argv, project, target=target, requirement_files=files, capture=True)
+    try:
+        data = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
+    except (ValueError, IndexError):
+        data = {}
+    if not isinstance(data, dict) or not data:
+        data = {"ok": False, "error": f"build with Python {version} failed (exit code {code})"}
+    data["python"] = version
+    return data
 
 
 def tool_diagnose(args: Dict[str, Any]) -> Dict[str, Any]:

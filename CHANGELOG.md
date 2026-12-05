@@ -8,6 +8,11 @@ Python versions up to 3.15 and 3.16 prereleases
 - `pyi-doctor check` compares the installed PyInstaller with the running Python. Too old for this Python: `failed` with the upgrade command. Python newer than every PyInstaller release (3.16 prereleases): `warning`; builds may work but are untested upstream. Library: `pyi_doctor.preflight.pyinstaller_support()`.
 - Python 3.16 prereleases (tested with 3.16.0a2): native builds and the cross build work. pip refuses PyInstaller on 3.16 until PyInstaller supports it; install it with `pip install --ignore-requires-python pyinstaller`.
 
+Build with another Python version
+
+- New `build --python X.Y[.Z]` (for example `3.14`, `3.12.10`, `3.16.0a2`): the exe gets that Python version, whatever Python runs pyi-doctor. An installed interpreter is used when found (`py` launcher, `pythonX.Y`); otherwise uv downloads it, and uv is installed from PyPI into the cache when missing. A build environment in the cache (`envs/<version>`) gets PyInstaller and the app's packages (entry-script imports, `requirements`, `requirements.txt`, `-r`), then the same build command runs there. Works with `--target win`. Library: `pyi_doctor.pyswitch`; MCP: `build` takes `python`.
+- Tested: from Python 3.13 on Linux, exes built with 3.9 (cross), 3.11, 3.15 and 3.16.0a2; from Windows Python 3.15.2 under Wine 11, a 3.12.16 exe with requests and PyYAML including the installer.
+
 Cross build (`--target win`)
 
 - Fixed: on Python 3.9, 3.10 and 3.11 the cross build stopped with "no Windows embeddable package found". Security-only releases ship no Windows files, and the last release with them was more than 8 releases back. The last binary releases of the security-only branches (3.9.13, 3.10.11, 3.11.9, 3.12.10) are now pinned, and other branches try every listed release instead of the newest 8.
@@ -23,7 +28,7 @@ Start test
 
 Tested
 
-- Linux: full test suite (320 tests, including real PyInstaller builds and cross builds started under Wine 11) with Python 3.9.25, 3.10.22, 3.11.18, 3.12.16, 3.13.18, 3.14.10, 3.15.2 and 3.16.0a2.
+- Linux: full test suite (327 tests, including real PyInstaller builds and cross builds started under Wine 11) with Python 3.9.25, 3.10.22, 3.11.18, 3.12.16, 3.13.18, 3.14.10, 3.15.2 and 3.16.0a2.
 - Windows Python 3.15.2 and 3.16.0a2 under Wine 11: `pyi-doctor build` of `examples/hello` (onedir, onefile, start test, Inno Setup 7.1.1 download, installer), then the installer was run and the installed app started.
 
 ## 2.1.7 - 2026-12-05

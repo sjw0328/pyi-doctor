@@ -139,6 +139,25 @@ Measured with `examples/hello` (Linux x86_64, Python 3.13, PyInstaller 6.22.3, o
 
 A first build of a one-file script with no settings (`pyi-doctor build`, onedir only) took 5.9 s. Each fix-and-rebuild round adds one more build. Times depend on the machine and the size of the app.
 
+## Build with another Python version
+
+PyInstaller puts the Python that runs the build into the exe, and that Python compiles the app's bytecode, so an exe always has the build Python's version. `--python` picks that version without changing the Python that runs pyi-doctor:
+
+```bash
+pyi-doctor build --python 3.14          # newest 3.14.x
+pyi-doctor build --python 3.12.10       # exact release
+pyi-doctor build --python 3.16.0a2      # prerelease (not for distribution)
+pyi-doctor build --python 3.11 --target win   # cross build with Python 3.11
+```
+
+1. An installed interpreter is used when there is one (Windows `py` launcher, `pythonX.Y` on `PATH`). Otherwise [uv](https://docs.astral.sh/uv/) downloads it (python-build-standalone builds from GitHub); when uv is not installed, pyi-doctor installs it from PyPI into its cache first.
+2. A build environment is made in the cache (`~/.cache/pyi-doctor/envs/<version>`, or `PYI_DOCTOR_CACHE`) with PyInstaller and the app's packages: the third-party modules the entry script imports (also inside `try`), `requirements` from the config, `requirements.txt` in the project folder and `-r FILE`. A package with no wheel for that Python is skipped with a warning. The environment is reused on the next build.
+3. The same `pyi-doctor build` command runs in that environment.
+
+Library: `pyi_doctor.pyswitch.run_build("3.14", ["--onefile"], project)`, `pyi_doctor.pyswitch.ensure_python("3.14")`. MCP: the `build` tool takes `python`. This needs network access to PyPI and GitHub the first time. Packages imported only by other modules of the app, or under another name than their pip name, are not detected; list them in `requirements`.
+
+Tested: pyi-doctor running on Python 3.13 (Linux) built exes with 3.9 (cross build), 3.11, 3.15 and 3.16.0a2; Windows Python 3.15.2 under Wine 11 built a 3.12.16 exe with requests and PyYAML, including the installer.
+
 ## Build the Windows exe on Linux or macOS (experimental)
 
 PyInstaller does not cross-compile, so a Windows exe normally needs a Windows machine (or Wine). `pyi-doctor build --target win` builds a PyInstaller-format Windows exe on Linux or macOS without Wine:
@@ -389,7 +408,7 @@ pyi-doctor does not obfuscate, encrypt or otherwise hide code from scanners. It 
 | release folder (zip + checksums) | 1.5 s |
 | **total** | **19.7 s** |
 
-Test suite: 320 tests (including 3 real PyInstaller builds, 2 cross builds and an Inno Setup download on Windows), passing on Linux with Python 3.9 to 3.15 and 3.16.0a2. The full Windows pipeline (onedir, onefile, start test, Inno Setup download and installer, installed app started) was also run with Windows Python 3.15.2 and 3.16.0a2 under Wine 11. CI runs the unit tests on Python 3.9–3.15 on Linux and Windows, and the cross build for each of these versions on Linux with a start test on Windows. Windows-specific paths (version resource, Inno Setup compilation, Defender scan, error-dialog detection in the smoke test) run in the Windows CI jobs.
+Test suite: 327 tests (including 3 real PyInstaller builds, 2 cross builds and an Inno Setup download on Windows), passing on Linux with Python 3.9 to 3.15 and 3.16.0a2. The full Windows pipeline (onedir, onefile, start test, Inno Setup download and installer, installed app started) was also run with Windows Python 3.15.2 and 3.16.0a2 under Wine 11. CI runs the unit tests on Python 3.9–3.15 on Linux and Windows, and the cross build for each of these versions on Linux with a start test on Windows. Windows-specific paths (version resource, Inno Setup compilation, Defender scan, error-dialog detection in the smoke test) run in the Windows CI jobs.
 
 ## Known limitations
 

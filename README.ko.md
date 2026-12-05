@@ -168,6 +168,25 @@ diff = compare_builds("v1/MyApp.exe", "v2/MyApp.exe")
 report, fixes = build_with_fixes(project, rounds=4)
 ```
 
+## 다른 파이썬 버전으로 빌드
+
+PyInstaller는 빌드하는 파이썬을 exe에 넣고, 그 파이썬이 앱의 바이트코드를 만들기 때문에 exe의 파이썬 버전은 항상 빌드한 파이썬과 같습니다. `--python`을 주면 pyi-doctor를 실행하는 파이썬은 그대로 두고 그 버전으로 빌드합니다.
+
+```bash
+pyi-doctor build --python 3.14          # 3.14 최신 패치
+pyi-doctor build --python 3.12.10       # 정확한 릴리스
+pyi-doctor build --python 3.16.0a2      # 프리릴리스 (배포용 비권장)
+pyi-doctor build --python 3.11 --target win   # 파이썬 3.11로 크로스 빌드
+```
+
+1. 설치된 파이썬이 있으면 씁니다(윈도우 `py` 런처, `PATH`의 `pythonX.Y`). 없으면 [uv](https://docs.astral.sh/uv/)가 내려받습니다(GitHub의 python-build-standalone 빌드). uv가 없으면 pyi-doctor가 먼저 PyPI에서 캐시에 설치합니다.
+2. 캐시(`~/.cache/pyi-doctor/envs/<버전>`, 또는 `PYI_DOCTOR_CACHE`)에 빌드 환경을 만들고 PyInstaller와 앱 패키지를 설치합니다. 앱 패키지는 진입 스크립트가 import하는 외부 모듈(`try` 안 포함), 설정의 `requirements`, 프로젝트 폴더의 `requirements.txt`, `-r FILE`입니다. 그 파이썬용 wheel이 없는 패키지는 경고와 함께 건너뜁니다. 환경은 다음 빌드에 재사용합니다.
+3. 그 환경에서 같은 `pyi-doctor build` 명령을 실행합니다.
+
+라이브러리: `pyi_doctor.pyswitch.run_build("3.14", ["--onefile"], project)`, `pyi_doctor.pyswitch.ensure_python("3.14")`. MCP: `build` 도구의 `python`. 처음에는 PyPI·GitHub 접속이 필요합니다. 앱의 다른 모듈에서만 import하는 패키지나 pip 이름과 import 이름이 다른 패키지는 찾지 못할 수 있으니 `requirements`에 적어 주세요.
+
+확인: 리눅스의 파이썬 3.13에서 실행한 pyi-doctor로 3.9(크로스 빌드)·3.11·3.15·3.16.0a2 exe를 만들었고, Wine 11의 윈도우 파이썬 3.15.2에서 requests·PyYAML을 쓰는 앱을 3.12.16으로 설치 프로그램까지 빌드했습니다.
+
 ## 리눅스·맥에서 윈도우 exe 빌드 (실험 기능)
 
 PyInstaller는 크로스 컴파일을 하지 않아 윈도우 exe를 만들려면 보통 윈도우(또는 Wine)가 필요합니다. `pyi-doctor build --target win`은 Wine 없이 리눅스·맥에서 PyInstaller 형식의 윈도우 exe를 만듭니다.
@@ -269,7 +288,7 @@ pyi-doctor는 코드를 난독화·암호화하거나 검사를 피하도록 숨
 
 `examples/hello`, Linux x86_64, Python 3.13, PyInstaller 6.22.3 기준(설치 프로그램 단계는 Windows 전용이라 제외): onedir 4.5초, onefile 12.2초, 라이선스·SBOM 0.8초, 스모크 테스트 0.6초, 진단 0.1초 미만, 릴리스 정리 1.5초, **합계 19.7초**.
 
-테스트: 320개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), 리눅스의 Python 3.9~3.15와 3.16.0a2에서 통과합니다. 윈도우 전체 과정(onedir·onefile·실행 테스트·Inno Setup 다운로드와 설치 프로그램·설치된 앱 실행)도 Wine 11에서 Windows Python 3.15.2와 3.16.0a2로 확인했습니다. CI는 Linux·Windows에서 Python 3.9~3.15로 유닛 테스트를, Linux에서 버전별 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
+테스트: 327개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), 리눅스의 Python 3.9~3.15와 3.16.0a2에서 통과합니다. 윈도우 전체 과정(onedir·onefile·실행 테스트·Inno Setup 다운로드와 설치 프로그램·설치된 앱 실행)도 Wine 11에서 Windows Python 3.15.2와 3.16.0a2로 확인했습니다. CI는 Linux·Windows에서 Python 3.9~3.15로 유닛 테스트를, Linux에서 버전별 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
 
 ## 알려진 한계
 

@@ -6,7 +6,7 @@ pyi-doctor quick reference (short output: --brief, auto-on for AI agents; PYI_DO
   pyi-doctor check [PATH]             settings + environment problems; exit 1 = would stop the build
   pyi-doctor build [PATH] --json      build exe + installer, start test, AV risk, licenses -> dist/release
   pyi-doctor build --fix --write      add missing hidden_imports/add_data from the start test, rebuild, save
-  pyi-doctor build --target win       Windows x64 exe from Linux/macOS (experimental; no tkinter)
+  build --target win | --python 3.14  Windows exe from Linux/macOS (experimental) | exe with that Python
   pyi-doctor init --write             save guessed settings + fixed app_id to pyproject.toml [tool.pyi-doctor]
   pyi-doctor diagnose X.exe --json    AV risk factors (brief JSON: score, level, factor keys)
   pyi-doctor inspect X.exe            bundled modules, binaries, sizes (no run; any OS)

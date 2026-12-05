@@ -88,6 +88,15 @@ def cmd_build(args: argparse.Namespace) -> int:
     brief = _brief(args)
     as_json = args.json
     project = _load_project(args, quiet=args.quiet or as_json, brief=brief)
+    if getattr(args, "python", None):
+        from . import pyswitch
+
+        version = pyswitch.parse_version(args.python)
+        if not pyswitch.is_running(version):
+            raw = list(getattr(args, "raw_argv", None) or ["build"])
+            rest = raw[raw.index("build") + 1:] if "build" in raw else raw
+            return pyswitch.run_build(version, pyswitch.strip_python_arg(rest), project,
+                                      target=args.target, requirement_files=[Path(r) for r in args.requirements or []])
     if not args.no_check:
         checks = [c for c in preflight.run_checks(project, target=args.target) if c.status == "failed"]
         if checks:
@@ -418,7 +427,7 @@ pyi-doctor quick reference (short output: --brief, auto-on for AI agents; PYI_DO
   pyi-doctor check [PATH]             settings + environment problems; exit 1 = would stop the build
   pyi-doctor build [PATH] --json      build exe + installer, start test, AV risk, licenses -> dist/release
   pyi-doctor build --fix --write      add missing hidden_imports/add_data from the start test, rebuild, save
-  pyi-doctor build --target win       Windows x64 exe from Linux/macOS (experimental; no tkinter)
+  build --target win | --python 3.14  Windows exe from Linux/macOS (experimental) | exe with that Python
   pyi-doctor init --write             save guessed settings + fixed app_id to pyproject.toml [tool.pyi-doctor]
   pyi-doctor diagnose X.exe --json    AV risk factors (brief JSON: score, level, factor keys)
   pyi-doctor inspect X.exe            bundled modules, binaries, sizes (no run; any OS)
@@ -485,6 +494,10 @@ def make_parser() -> argparse.ArgumentParser:
                    help="'win' builds a Windows x64 exe from Linux/macOS (experimental, see README)")
     b.add_argument("-r", "--requirements", action="append", metavar="FILE",
                    help="requirements file for --target win (repeatable; added to 'requirements' from config)")
+    b.add_argument("--python", metavar="X.Y[.Z]",
+                   help="build with this Python version (the exe gets it): uses an installed one or downloads it "
+                        "with uv, makes a build environment in the cache with PyInstaller and the app's packages, "
+                        "e.g. --python 3.14, 3.15.2, 3.16.0a2")
     b.add_argument("--python-version", metavar="X.Y.Z",
                    help="--target win: embeddable Python release to use (must match this Python's X.Y)")
     b.add_argument("--open", action="store_true", help="open the release folder when done")
@@ -630,6 +643,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("\n(no window could be opened here; 'pyi-doctor gui' opens it on a desktop)", file=sys.stderr)
         return 0
     args = parser.parse_args(raw)
+    args.raw_argv = raw
     if getattr(args, "args", None) and args.args[:1] == ["--"]:
         args.args = args.args[1:]
     try:

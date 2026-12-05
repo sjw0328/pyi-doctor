@@ -130,3 +130,102 @@ def test_embed_python_offline_without_cache_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(fetch, "embed_candidates", offline)
     with pytest.raises(fetch.BuildError):
         fetch.embed_python(cache=tmp_path)
+
+
+# ---------------------------------------------------------------- build --python (another Python version)
+
+def test_parse_version():
+    from pyi_doctor.errors import PyiDoctorError
+    from pyi_doctor.pyswitch import parse_version
+
+    assert parse_version("3.14") == "3.14"
+    assert parse_version(" python3.15 ") == "3.15"
+    assert parse_version("314") == "3.14"
+    assert parse_version("3.16.0a2") == "3.16.0a2"
+    assert parse_version("3.15.2") == "3.15.2"
+    for bad in ("2.7", "3", "latest", "3.14; rm -rf /", "3.14.x"):
+        with pytest.raises(PyiDoctorError):
+            parse_version(bad)
+
+
+def test_is_running():
+    from pyi_doctor.pyswitch import is_running, running_version
+
+    minor = f"{sys.version_info.major}.{sys.version_info.minor}"
+    assert is_running(minor) and is_running(running_version())
+    assert not is_running("3.8")
+
+
+def test_strip_python_arg():
+    from pyi_doctor.pyswitch import strip_python_arg
+
+    assert strip_python_arg(["app.py", "--python", "3.14", "--onefile"]) == ["app.py", "--onefile"]
+    assert strip_python_arg(["--python=3.14", "-q"]) == ["-q"]
+
+
+def test_app_packages(tmp_path):
+    from pyi_doctor import Project
+    from pyi_doctor.pyswitch import app_packages
+
+    (tmp_path / "helper.py").write_text("x = 1\n")
+    (tmp_path / "main.py").write_text(
+        "import os, json, helper\nimport requests\nfrom PIL import Image\n"
+        "try:\n    import yaml\nexcept ImportError:\n    yaml = None\n")
+    project = Project(entry="main.py", name="A", version="1.0.0", root=tmp_path)
+    assert app_packages(project) == ["Pillow", "PyYAML", "requests"]
+
+
+def test_cli_build_python_same_version_does_not_switch(monkeypatch, tmp_path):
+    from pyi_doctor import cli, pyswitch
+
+    monkeypatch.setattr(pyswitch, "run_build", lambda *a, **k: pytest.fail("should build in this Python"))
+    (tmp_path / "main.py").write_text("print(1)\n")
+    monkeypatch.chdir(tmp_path)
+    minor = f"{sys.version_info.major}.{sys.version_info.minor}"
+    import pyi_doctor.pipeline as pipeline
+
+    class R:
+        ok = True
+
+    monkeypatch.setattr(pipeline, "build_all", lambda *a, **k: (_ for _ in ()).throw(SystemExit(7)))
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["build", "--python", minor, "--no-check", "-q"])
+    assert exc.value.code == 7
+
+
+def test_cli_build_python_other_version_switches(monkeypatch, tmp_path):
+    from pyi_doctor import cli, pyswitch
+
+    seen = {}
+
+    def fake(version, argv, project, **kw):
+        seen.update(version=version, argv=list(argv), target=kw.get("target"))
+        return 0
+
+    monkeypatch.setattr(pyswitch, "run_build", fake)
+    (tmp_path / "main.py").write_text("print(1)\n")
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["build", "--python", "3.8.20", "--onefile", "-q"]) == 0
+    assert seen == {"version": "3.8.20", "argv": ["--onefile", "-q"], "target": "native"}
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(sys.platform == "win32", reason="runs the built Linux binary")
+def test_build_with_another_python(tmp_path):
+    """Real switch: build with a Python version other than this one (uses/installs uv, downloads Python)."""
+    import shutil
+    import subprocess
+
+    other = "3.13" if sys.version_info[:2] != (3, 13) else "3.12"
+    if not (shutil.which("uv") or shutil.which(f"python{other}")):
+        pytest.skip("needs uv or another Python on PATH (no download in the default test run)")
+    from pyi_doctor import cli
+
+    (tmp_path / "main.py").write_text("import sys\nprint('v=' + sys.version.split()[0])\n")
+    code = cli.main(["build", str(tmp_path / "main.py"), "--python", other, "--no-installer", "--no-defender",
+                     "--no-licenses", "--no-sbom", "-q"])
+    assert code == 0
+    exe = next(p for p in (tmp_path / "dist" / "portable").rglob("*") if p.is_file() and p.stat().st_mode & 0o111
+               and p.parent.parent.name == "portable")
+    out = subprocess.run([str(exe)], stdout=subprocess.PIPE, text=True, timeout=60).stdout
+    assert out.startswith(f"v={other}.")
