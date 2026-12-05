@@ -22,7 +22,7 @@ Let the start test fix missing hidden imports / data files::
     report, fixes = build_with_fixes(project, rounds=4)
 """
 
-__version__ = "2.1.5"
+__version__ = "2.1.6"
 
 from .config import Project  # noqa: E402
 from .errors import BuildError, ConfigError, CrossBuildUnsupported, PyiDoctorError, ToolNotFoundError  # noqa: E402

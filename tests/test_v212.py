@@ -238,3 +238,26 @@ def test_hook_defers_freeze_support(tmp_path):
     text = portable.write_runtime_hook(tmp_path, "app.py").read_text()
     assert "'app.py'" in text and "sys.setprofile" in text and "is_forking = lambda" in text
     compile(text, "hook", "exec")
+
+
+def test_missing_optional(tmp_path):
+    """2.1.6: packages imported inside try/except (used when present) that the build Python lacks."""
+    app = tmp_path / "app.py"
+    app.write_text("import json\nimport notinstalled_req\ntry:\n    import notinstalled_opt as o\nexcept ImportError:\n"
+                   "    o = None\ntry:\n    import json as j2\n    from helper import x\nexcept Exception:\n    pass\n"
+                   "def gui():\n    import notinstalled_inner\n")
+    (tmp_path / "helper.py").write_text("x = 1\n")
+    p = Project(entry="app.py", name="A", root=tmp_path)
+    assert easy.missing_imports(p) == ["notinstalled_inner", "notinstalled_req"]
+    assert easy.missing_optional(p) == ["notinstalled_opt"]
+    v = easy.optional_view(["notinstalled_opt"], "ko")
+    assert v["install"] == ["notinstalled_opt"] and "다시 누르면" in v["todo"][0]
+
+
+def test_preflight_optional_warning(tmp_path):
+    from pyi_doctor import preflight
+
+    (tmp_path / "main.py").write_text("try:\n    import notinstalled_opt\nexcept ImportError:\n    pass\n")
+    p = Project(entry="main.py", name="A", root=tmp_path)
+    checks = {c.name: c for c in preflight.run_checks(p)}
+    assert checks["optional_imports"].status == "warning" and "notinstalled_opt" in checks["optional_imports"].message

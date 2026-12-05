@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.6 - 2026-12-05
+
+Packages the app uses when present (imported inside `try`)
+
+- PyInstaller bundles what the building Python has. A package the app imports inside `try` / `except` (for example a virtual camera, a background filter or a GPU runtime) that is missing from that Python was left out without any message, and the exe ran with those features off. New check `optional_imports` (warning) lists them, with the `pip install` command. Packages for other systems are skipped (`winreg`, `pygrabber` and similar on Linux/macOS; `fcntl` and similar on Windows). Library: `pyi_doctor.easy.missing_optional()`.
+- Easy tab: before building, such packages are shown with an install button (it installs them into the Python that runs pyi-doctor and continues); pressing the build button again builds without them.
+- Tested on Windows (Python 3.12 under Wine 11) with a virtual environment that had only some of the app's packages: the check listed `mediapipe, onnxruntime, pygrabber, pyvirtualcam` as optional and `Pillow` as required.
+
 ## 2.1.5 - 2026-12-04
 
 Tested on Windows builds (Python 3.12 under Wine 11) with a 4,000-line OpenCV / CustomTkinter / mediapipe / onnxruntime app, besides Linux.

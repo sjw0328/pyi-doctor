@@ -759,6 +759,12 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
                 if miss:
                     self.events.put(("easy_result", (easy.missing_view(miss, lang), None)))
                     return
+                opt = easy.missing_optional(project)
+                key = (str(project.entry_path), tuple(opt))
+                if opt and getattr(self, "_easy_optional_ok", None) != key:
+                    self._easy_optional_ok = key  # pressing build again builds without them
+                    self.events.put(("easy_result", (easy.optional_view(opt, lang), None)))
+                    return
                 self.events.put(("log", easy.t("building", lang)))
                 kw = dict(onefile=bool(project.onefile), defender=IS_WINDOWS)
                 log = lambda m: self.events.put(("log", m))  # noqa: E731

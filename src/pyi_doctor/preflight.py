@@ -129,6 +129,14 @@ def project_checks(project: Project, *, target: str = "native") -> List[Check]:
             out.append(Check("imports", "warning", f"imported but not installed here: {', '.join(miss)}; "
                                                    "the exe would fail to start",
                              f"pip install {' '.join(miss)} (in the Python that runs pyi-doctor)"))
+        from .easy import missing_optional
+
+        opt = missing_optional(project)
+        if opt:
+            out.append(Check("optional_imports", "warning",
+                             f"loaded inside try/except but not installed here: {', '.join(opt)}; "
+                             "the exe gets only what this Python has, so those features would be off",
+                             f"pip install {' '.join(opt)} (in the Python that runs pyi-doctor)"))
         from .autodetect import relaunch_lines
 
         hits = relaunch_lines(entry)

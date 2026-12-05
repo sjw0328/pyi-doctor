@@ -65,6 +65,10 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "note": "Results are checks by rules, not a guarantee. Test the program on another PC before sharing it.",
         "error": "Error from PyInstaller",
         "missing_title": "Some packages your app uses are not installed.",
+        "optional_title": "Some packages your app uses when present are not installed.",
+        "optional": "Your app tries to load {pkgs}, which this Python does not have. The exe gets only what this "
+                    "Python has, so those features would be off in the exe (no error). Install them with the "
+                    "button below, or press the build button again to build without them.",
         "missing": "Your app imports {pkgs}, which this Python does not have. Install with the button below; "
                    "the program is made right after.",
         "locked": "A file stayed in use even after several tries (usually antivirus or OneDrive). Close the program "
@@ -125,6 +129,10 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "note": "결과는 규칙에 따른 점검이며 보장이 아닙니다. 나눠 주기 전에 다른 PC에서 실행해 보세요.",
         "error": "PyInstaller 오류",
         "missing_title": "앱이 쓰는 패키지가 설치되어 있지 않습니다.",
+        "optional_title": "앱이 있으면 쓰는 패키지가 설치되어 있지 않습니다.",
+        "optional": "앱이 {pkgs}을(를) 불러오려고 하는데 이 파이썬에 없습니다. exe에는 이 파이썬에 있는 것만 "
+                    "들어가므로 exe에서는 그 기능이 꺼집니다(오류는 나지 않습니다). 아래 버튼으로 설치하거나, "
+                    "만들기 버튼을 다시 누르면 없는 채로 만듭니다.",
         "missing": "앱이 {pkgs}을(를) 불러오는데 이 파이썬에 없습니다. 아래 버튼으로 설치하면 바로 이어서 만듭니다.",
         "locked": "여러 번 다시 시도했지만 파일이 계속 사용 중이었습니다(대개 백신이나 OneDrive). 전에 만든 프로그램과 "
                   "그 폴더를 연 창을 닫고 버튼을 다시 누르세요.",
@@ -359,38 +367,45 @@ def shared_folder(project) -> Optional[str]:
     return str(root) if is_shared_folder(root) else None
 
 
-def missing_imports(project) -> List[str]:
-    """pip names of packages the entry script imports (outside try/except) that this Python cannot find."""
+def _imports(project):
+    """``(required, optional)`` top-level modules the entry script imports; optional = inside ``try``."""
     import ast
+    from pathlib import Path
+
+    entry = Path(project.entry_path)
+    try:
+        tree = ast.parse(entry.read_bytes(), str(entry))
+    except (OSError, SyntaxError, ValueError):
+        return set(), set()
+    in_try = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Try):
+            for sub in node.body:
+                for n in ast.walk(sub):
+                    in_try.add(id(n))
+    req, opt = set(), set()
+    for node in ast.walk(tree):
+        names = []
+        if isinstance(node, ast.Import):
+            names = [a.name.split(".")[0] for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names = [node.module.split(".")[0]]
+        (opt if id(node) in in_try else req).update(names)
+    return req, opt - req
+
+
+def _not_installed(project, mods) -> List[str]:
     import importlib.util
     from pathlib import Path
 
     from .actions import PIP_NAMES
 
     entry = Path(project.entry_path)
-    try:
-        tree = ast.parse(entry.read_bytes(), str(entry))
-    except (OSError, SyntaxError, ValueError):
-        return []
-    optional = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Try):
-            for sub in node.body:
-                for n in ast.walk(sub):
-                    optional.add(id(n))
-    mods = set()
-    for node in ast.walk(tree):
-        if id(node) in optional:
-            continue
-        if isinstance(node, ast.Import):
-            mods |= {a.name.split(".")[0] for a in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            mods.add(node.module.split(".")[0])
     local = {p.stem for p in entry.parent.glob("*.py*")} | {p.name for p in entry.parent.iterdir() if p.is_dir()}
     std = set(getattr(sys, "stdlib_module_names", ())) | set(sys.builtin_module_names)
     out = []
     for m in sorted(mods):
-        if m in std or m in local or m == "__future__":
+        if m in std or m in local or m == "__future__" or not m.isidentifier():
             continue
         try:
             found = importlib.util.find_spec(m) is not None
@@ -399,6 +414,32 @@ def missing_imports(project) -> List[str]:
         if not found:
             out.append(PIP_NAMES.get(m, m))
     return sorted(set(out))
+
+
+def missing_imports(project) -> List[str]:
+    """pip names of packages the entry script imports (outside try/except) that this Python cannot find."""
+    req, _ = _imports(project)
+    return _not_installed(project, req)
+
+
+def missing_optional(project) -> List[str]:
+    """pip names of packages imported inside ``try`` (used when present) that this Python cannot find.
+
+    PyInstaller bundles what the building Python has, so the exe runs without these features
+    (for example a virtual camera or a background filter), with no error at build time.
+    """
+    _, opt = _imports(project)
+    if sys.platform == "win32":
+        skip = {"fcntl", "termios", "pwd", "grp", "resource", "posix", "AppKit", "Foundation", "objc", "gi", "dbus"}
+    else:
+        skip = {"winreg", "msvcrt", "_winapi", "win32api", "win32con", "win32gui", "win32com", "pywintypes",
+                "pythoncom", "wmi", "comtypes", "pygrabber", "winsound", "ctypes"}
+    return _not_installed(project, {m for m in opt if m not in skip})
+
+
+def optional_view(pkgs: List[str], lang: str) -> Dict[str, object]:
+    return {"ok": False, "title": t("optional_title", lang), "files": [], "fixed": [], "risk": None,
+            "todo": [t("optional", lang, pkgs=", ".join(pkgs))], "install": list(pkgs)}
 
 
 def _safe_stem(project) -> str:
