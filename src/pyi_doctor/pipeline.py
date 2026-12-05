@@ -150,6 +150,11 @@ def build_all(
             status = "warning"
             msg += "; native libraries not bundled: " + ", ".join(
                 f"{k} ({', '.join(v[:2])}{', ...' if len(v) > 2 else ''})" for k, v in missing.items())
+        qt_missing = _qt_platform_missing(project, onedir)
+        if qt_missing:
+            extra["qt_platform_missing"] = qt_missing
+            status = "warning"
+            msg += "; Qt platform plugin not bundled: " + ", ".join(qt_missing)
         record("portable", status, msg, t.seconds, **extra)
 
     # 2. onefile
@@ -384,6 +389,18 @@ def _missing_natives(project: Project, onedir) -> dict:
         return missing_in_bundle(mods, onedir.folder)
     except Exception:  # noqa: BLE001 - a check only
         return {}
+
+
+def _qt_platform_missing(project: Project, onedir) -> List[str]:
+    """Qt bindings bundled with their GUI module but without a platform plugin (see :mod:`.natives`)."""
+    try:
+        from .natives import qt_platform_missing
+
+        if onedir.folder is None:
+            return []
+        return qt_platform_missing(["PySide6", "PyQt6", "PySide2", "PyQt5"], onedir.folder)
+    except Exception:  # noqa: BLE001 - a check only
+        return []
 
 
 def _write_reports(project: Project, report: Report) -> None:

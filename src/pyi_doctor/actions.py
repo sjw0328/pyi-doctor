@@ -25,6 +25,7 @@ KINDS = {
     "fix_data_path": "load a data file relative to the app folder instead of the working folder",
     "native_dependency": "a DLL or shared library failed to load",
     "collect_all": "bundle a whole package (its DLLs and data files were left out)",
+    "qt_platform_plugin": "the Qt platform plugin was left out (the exe cannot open a window)",
     "cross_build_unsupported": "the Windows cross build cannot build this app",
     "build_error": "PyInstaller failed",
     "rerun_smoke": "re-run only the start test",
@@ -170,6 +171,10 @@ def actions_for(report, project=None) -> List["Action"]:
         for pkg, files in (port.data.get("missing_natives") or {}).items():
             add(Action("collect_all", f"{pkg}: {', '.join(files[:3])} not bundled; add {pkg!r} to collect_all",
                        key="collect_all", value=pkg, auto=True))
+        for pkg in port.data.get("qt_platform_missing") or []:
+            add(Action("qt_platform_plugin", f"{pkg}: Qt platform plugin (plugins/platforms) not bundled; check that "
+                                             f"'python -c \"import {pkg}.QtGui\"' works in the building Python, "
+                                             "then rebuild", value=pkg))
     smoke = report.step("smoke")
     if smoke and smoke.status == "failed":
         for r in smoke.data.get("results") or []:
@@ -184,8 +189,8 @@ def actions_for(report, project=None) -> List["Action"]:
                 add(Action("native_dependency", "a DLL failed to load; check that the Visual C++ runtime and "
                                                 "native dependencies are bundled", value=r["dll_errors"][0]))
                 structured = True
-            if not structured:
-                for t in r.get("suggestions") or []:
+            for t in r.get("suggestions") or []:
+                if not structured or t.startswith("running under Wine"):
                     add(Action("note", t))
         exe = next((a["path"] for a in report.artifacts if a.get("kind") in ("onedir", "onefile")), "<exe>")
         add(Action("rerun_smoke", f"after fixing, rebuild; to re-run only the start test: pyi-doctor smoke \"{exe}\"",

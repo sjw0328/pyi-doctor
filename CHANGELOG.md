@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.1.7 - 2026-12-05
+
+Tested on Windows builds (Python 3.12 under Wine 11) with a PySide6 app (`hinge_demo.py`: PySide6, numpy, OpenCV). The onedir, onefile and installer builds were made, the installer was run, and the app was started.
+
+Start test
+
+- An error message box that keeps the app process open now counts as a failure. Before, Qt's "This application failed to start because no Qt platform plugin could be initialized" box was reported as `passed-alive` ("still running after 15s"). Now the start test reads the text of message boxes the app owns and fails within about a second. PyInstaller's own error dialogs are still matched by title.
+- When pyi-doctor runs under Wine and a DLL fails to load, the start test adds a note: Wine lacks some Windows system DLLs and APIs (for example `icuuc.dll`, which Qt 6 needs), so confirm the error on real Windows.
+
+Qt apps (PySide6, PyQt6, PySide2, PyQt5)
+
+- The portable step no longer reports the Qt DLLs that PyInstaller leaves out on purpose (`PySidePlugin.dll`, `Qt63DAnimation.dll`, ...) as "native libraries not bundled". `build --fix` no longer adds the whole Qt package to `collect_all`, which made the build much larger. Qt hooks bundle only the Qt modules the app uses.
+- New check after the build: the Qt GUI module is bundled but no platform plugin (`plugins/platforms`) is. When importing Qt fails in the building Python, PyInstaller leaves the plugins out without stopping, and the exe cannot open a window. The portable step reports a warning (`qt_platform_missing` in `report.json`) with the action `qt_platform_plugin`, and the Easy tab explains it. Library: `pyi_doctor.natives.qt_platform_missing()`.
+
 ## 2.1.6 - 2026-12-05
 
 Packages the app uses when present (imported inside `try`)

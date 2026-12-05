@@ -36,6 +36,17 @@ _PATTERNS = [
 ]
 _FAIL_MARKERS = ("Traceback (most recent call last)", "[PYI-", "Failed to execute script", "Unhandled exception in script")
 _ERROR_WINDOW_TITLES = ("Unhandled exception in script", "Failed to execute script", "Fatal error detected")
+# Text inside a message box (any title) that means the app could not start, e.g. Qt's fatal error box
+# ("This application failed to start because no Qt platform plugin could be initialized.").
+_ERROR_DIALOG_TEXTS = (
+    "failed to start because",
+    "qt platform plugin",
+    "unhandled exception",
+    "failed to execute script",
+    "traceback (most recent call last)",
+    "the code execution cannot proceed",
+    "is not a valid win32 application",
+)
 
 
 @dataclass
@@ -183,6 +194,9 @@ def run_command(
         suggestions=suggestions_for(found),
         output_tail="\n".join(text.splitlines()[-30:]),
     )
+    if res.dll_errors and _under_wine():
+        res.suggestions.append("running under Wine: Wine lacks some Windows system DLLs and APIs (for example "
+                               "icuuc.dll, which Qt 6 needs); confirm a DLL error on real Windows")
     if error_window:
         res.message = f"error dialog shown: {error_window!r}"
     elif alive:
@@ -265,35 +279,75 @@ def _clean_old_dirs(max_age: float = 3600.0) -> None:
 
 # ---------------------------------------------------------------- Windows only
 def _find_error_window(root_pid: int) -> str:  # pragma: no cover - Windows only
-    """Return the title of a PyInstaller error dialog owned by the process tree."""
+    """Return the title (or text) of an error dialog owned by the process tree.
+
+    Matches PyInstaller bootloader dialogs by title and other message boxes (class ``#32770``) by their text,
+    so a fatal error box that keeps the process alive is not taken for a running app.
+    """
     try:
         import ctypes
         from ctypes import wintypes
 
         pids = _process_tree(root_pid)
         user32 = ctypes.windll.user32
-        titles: List[str] = []
+        found: List[str] = []
 
-        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def _text(hwnd) -> str:
+            n = user32.GetWindowTextLengthW(hwnd)
+            buf = ctypes.create_unicode_buffer(n + 1)
+            user32.GetWindowTextW(hwnd, buf, n + 1)
+            return buf.value
+
+        def _class(hwnd) -> str:
+            buf = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(hwnd, buf, 64)
+            return buf.value
+
+        enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        @enum_proc
         def _enum(hwnd, _lparam):
             if not user32.IsWindowVisible(hwnd):
                 return True
             pid = wintypes.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            if pid.value in pids:
-                n = user32.GetWindowTextLengthW(hwnd)
-                buf = ctypes.create_unicode_buffer(n + 1)
-                user32.GetWindowTextW(hwnd, buf, n + 1)
-                titles.append(buf.value)
+            if pid.value not in pids:
+                return True
+            title = _text(hwnd)
+            if any(m.lower() in title.lower() for m in _ERROR_WINDOW_TITLES):
+                found.append(title)
+                return False
+            if _class(hwnd) == "#32770":
+                texts: List[str] = []
+
+                @enum_proc
+                def _child(ch, _lp):
+                    texts.append(_text(ch))
+                    return True
+
+                user32.EnumChildWindows(hwnd, _child, 0)
+                body = " ".join(t for t in texts if t)
+                if any(m in body.lower() for m in _ERROR_DIALOG_TEXTS):
+                    found.append(f"{title}: {body}".strip(": ")[:200])
+                    return False
             return True
 
         user32.EnumWindows(_enum, 0)
-        for t in titles:
-            if any(marker.lower() in t.lower() for marker in _ERROR_WINDOW_TITLES):
-                return t
+        return found[0] if found else ""
     except Exception:
         return ""
-    return ""
+
+
+def _under_wine() -> bool:
+    """True when this Python runs under Wine (Windows Python on Linux/macOS)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        return hasattr(ctypes.windll.ntdll, "wine_get_version")
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _process_tree(root_pid: int) -> set:  # pragma: no cover - Windows only

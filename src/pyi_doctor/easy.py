@@ -156,6 +156,8 @@ PLAIN: Dict[str, Dict[str, str]] = {
         "add_data": "A file your app needs was not included ({value}). Turn on automatic fixing and try again.",
         "fix_data_path": "Your code opens '{value}' from the current folder. Load it relative to the program's folder.",
         "native_dependency": "A DLL could not be loaded. The Visual C++ runtime or another library may be missing.",
+        "qt_platform_plugin": "Qt's window plugin was not included, so the program may not open. Check that "
+                              "'{value}' works in this Python (reinstall it if needed) and build again.",
         "build_error": "The build failed. Press 'Show details' to see the error.",
         "install_inno_setup": "The setup wizard (installer) could not be made because Inno Setup was not available. "
                               "The portable program was still made.",
@@ -173,6 +175,8 @@ PLAIN: Dict[str, Dict[str, str]] = {
         "add_data": "앱에 필요한 파일이 빠졌습니다({value}). 자동으로 고치기를 켜고 다시 시도하세요.",
         "fix_data_path": "코드가 '{value}'를 현재 폴더 기준으로 엽니다. 프로그램 폴더 기준 경로로 바꿔야 합니다.",
         "native_dependency": "DLL을 불러오지 못했습니다. Visual C++ 런타임 등 다른 라이브러리가 없을 수 있습니다.",
+        "qt_platform_plugin": "Qt 창 플러그인이 빠져서 프로그램이 열리지 않을 수 있습니다. 이 파이썬에서 '{value}'가 "
+                              "정상 동작하는지 확인하고(필요하면 다시 설치) 다시 빌드하세요.",
         "build_error": "빌드에 실패했습니다. '자세히 보기'로 오류를 확인하세요.",
         "install_inno_setup": "Inno Setup을 쓸 수 없어 설치 마법사는 만들지 못했습니다. 포터블 프로그램은 만들어졌습니다.",
         "compile_on_windows": "설치 마법사는 윈도우에서만 만들 수 있습니다.",

@@ -9,7 +9,10 @@ only in the exe, often first when it is used.
 * :func:`auto_collect`: before the build, packages the app imports that have
   such libraries and no hook; the build adds ``--collect-all`` for them.
 * :func:`missing_in_bundle`: after the build, libraries of bundled packages
-  that are not in the onedir folder.
+  that are not in the onedir folder. Qt bindings are skipped: their hooks
+  bundle only the Qt modules the app uses, on purpose.
+* :func:`qt_platform_missing`: after the build, Qt bindings whose GUI module is
+  bundled without a platform plugin (the exe cannot open a window).
 
 Heuristics: a package can ship libraries it never loads.
 """
@@ -25,6 +28,9 @@ from typing import Dict, Iterable, List, Optional, Set
 LIB_SUFFIXES = (".dll", ".so", ".dylib")
 _SKIP_DIRS = {"tests", "test", "testing", "__pycache__", "include", "examples", "docs"}
 _MAX_FILES = 20000
+
+# Their PyInstaller hooks bundle only the Qt modules the app uses; the other Qt DLLs are left out on purpose.
+QT_BINDINGS = ("PySide6", "PyQt6", "PySide2", "PyQt5")
 
 
 def _package_dir(pkg: str) -> Optional[Path]:
@@ -119,9 +125,30 @@ def missing_in_bundle(packages: Iterable[str], folder: Path) -> Dict[str, List[s
     have: Set[str] = {p.name.lower() for p in folder.rglob("*") if p.is_file()}
     out: Dict[str, List[str]] = {}
     for pkg in sorted(set(packages)):
-        if _is_stdlib(pkg) or not pkg.isidentifier():
+        if _is_stdlib(pkg) or not pkg.isidentifier() or pkg in QT_BINDINGS:
             continue
         miss = sorted({p.name for p in package_libraries(pkg) if p.name.lower() not in have})
         if miss:
             out[pkg] = miss
+    return out
+
+
+def qt_platform_missing(packages: Iterable[str], folder: Path) -> List[str]:
+    """Qt bindings in ``packages`` whose ``QtGui`` module is in ``folder`` but no ``platforms`` plugin is.
+
+    Without a platform plugin (``qwindows.dll``, ``libqxcb.so``, ``libqcocoa.dylib``) a Qt GUI app stops at start
+    with "no Qt platform plugin could be initialized". PyInstaller leaves the plugins out when importing the Qt
+    module failed in the building Python (its hook then cannot find the plugin folder) and still finishes the build.
+    """
+    folder = Path(folder)
+    out: List[str] = []
+    for pkg in sorted(set(packages) & set(QT_BINDINGS)):
+        roots = [d for d in (folder / pkg, folder / "_internal" / pkg) if d.is_dir()]
+        if not roots:
+            continue
+        files = [p for r in roots for p in r.rglob("*") if p.is_file()]
+        has_gui = any(p.name.split(".")[0] == "QtGui" and not p.name.endswith((".pyi", ".py")) for p in files)
+        has_platform = any(p.parent.name == "platforms" for p in files)
+        if has_gui and not has_platform:
+            out.append(pkg)
     return out
