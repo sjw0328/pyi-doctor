@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.1 - 2026-12-06
+
+Build with another Python version
+
+- New `build --python X.Y[.Z]` (for example `3.14`, `3.12.10`, `3.16.0a2`): the exe gets that Python version, whatever Python runs pyi-doctor. An installed interpreter is used when found (`py` launcher, `pythonX.Y`); otherwise uv downloads it, and uv is installed from PyPI into the cache when missing. A build environment in the cache (`envs/<version>`) gets PyInstaller and the app's packages (entry-script imports, `requirements`, `requirements.txt`, `-r`), then the same build command runs there. Works with `--target win`. Library: `pyi_doctor.pyswitch`; MCP: `build` takes `python`.
+- Tested: from Python 3.13 on Linux, exes built with 3.9 (cross), 3.11, 3.15 and 3.16.0a2; from Windows Python 3.15.2 under Wine 11, a 3.12.16 exe with requests and PyYAML including the installer.
+
+Tested: full test suite (327 tests) on Linux with Python 3.9 to 3.15 and 3.16.0a2.
+
 ## 2.2.0 - 2026-12-05
 
 Python versions up to 3.15 and 3.16 prereleases
@@ -7,11 +16,6 @@ Python versions up to 3.15 and 3.16 prereleases
 - Python 3.15 is supported (classifier, CI). The PyInstaller dependency now has a minimum per Python version: 6.10 for 3.13, 6.15 for 3.14, 6.21 for 3.15 (the first releases whose `Requires-Python` includes them).
 - `pyi-doctor check` compares the installed PyInstaller with the running Python. Too old for this Python: `failed` with the upgrade command. Python newer than every PyInstaller release (3.16 prereleases): `warning`; builds may work but are untested upstream. Library: `pyi_doctor.preflight.pyinstaller_support()`.
 - Python 3.16 prereleases (tested with 3.16.0a2): native builds and the cross build work. pip refuses PyInstaller on 3.16 until PyInstaller supports it; install it with `pip install --ignore-requires-python pyinstaller`.
-
-Build with another Python version
-
-- New `build --python X.Y[.Z]` (for example `3.14`, `3.12.10`, `3.16.0a2`): the exe gets that Python version, whatever Python runs pyi-doctor. An installed interpreter is used when found (`py` launcher, `pythonX.Y`); otherwise uv downloads it, and uv is installed from PyPI into the cache when missing. A build environment in the cache (`envs/<version>`) gets PyInstaller and the app's packages (entry-script imports, `requirements`, `requirements.txt`, `-r`), then the same build command runs there. Works with `--target win`. Library: `pyi_doctor.pyswitch`; MCP: `build` takes `python`.
-- Tested: from Python 3.13 on Linux, exes built with 3.9 (cross), 3.11, 3.15 and 3.16.0a2; from Windows Python 3.15.2 under Wine 11, a 3.12.16 exe with requests and PyYAML including the installer.
 
 Cross build (`--target win`)
 
@@ -28,7 +32,7 @@ Start test
 
 Tested
 
-- Linux: full test suite (327 tests, including real PyInstaller builds and cross builds started under Wine 11) with Python 3.9.25, 3.10.22, 3.11.18, 3.12.16, 3.13.18, 3.14.10, 3.15.2 and 3.16.0a2.
+- Linux: full test suite (320 tests, including real PyInstaller builds and cross builds started under Wine 11) with Python 3.9.25, 3.10.22, 3.11.18, 3.12.16, 3.13.18, 3.14.10, 3.15.2 and 3.16.0a2.
 - Windows Python 3.15.2 and 3.16.0a2 under Wine 11: `pyi-doctor build` of `examples/hello` (onedir, onefile, start test, Inno Setup 7.1.1 download, installer), then the installer was run and the installed app started.
 
 ## 2.1.7 - 2026-12-05
