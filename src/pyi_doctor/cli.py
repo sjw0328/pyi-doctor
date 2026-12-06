@@ -287,7 +287,7 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
 
 def cmd_smoke(args: argparse.Namespace) -> int:
     r = smoke_mod.run(Path(args.exe), args=args.args, timeout=args.timeout, isolate=not args.no_isolate,
-                      expect_exit_code=args.expect_exit_code)
+                      expect_exit_code=args.expect_exit_code, minimized=not args.show)
     brief = _brief(args)
     if args.json:
         d = r.to_dict()
@@ -298,6 +298,8 @@ def cmd_smoke(args: argparse.Namespace) -> int:
         print(_dumps(d, brief))
     else:
         print(f"{'PASSED' if r.ok else 'FAILED'}: {r.status} - {r.message} ({r.duration}s)")
+        if r.status == "passed-alive":
+            print("The app was still running, so the test closed it on purpose (not a crash).")
         for tip in r.suggestions:
             print(f"  - {tip}")
         if not r.ok and r.output_tail:
@@ -543,6 +545,7 @@ def make_parser() -> argparse.ArgumentParser:
     s.add_argument("--timeout", type=float, default=15.0)
     s.add_argument("--expect-exit-code", type=int)
     s.add_argument("--no-isolate", action="store_true", help="run in place with the current environment")
+    s.add_argument("--show", action="store_true", help="Windows: start the app normally instead of minimized")
     s.add_argument("--json", action="store_true")
     _add_brief(s)
     s.set_defaults(func=cmd_smoke)

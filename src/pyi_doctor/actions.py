@@ -81,8 +81,13 @@ def _installed(module: str) -> Optional[bool]:
 
 def module_actions(modules: List[str]) -> List[Action]:
     out: List[Action] = []
+    from ._env import find
+
+    tops = [m.split(".", 1)[0] for m in modules]
+    seen = find(t for t in tops if t.isidentifier())  # a fresh interpreter, as PyInstaller sees it
     for mod in modules:
-        installed = _installed(mod)
+        top = mod.split(".", 1)[0]
+        installed = seen.get(top) if top in seen else _installed(mod)
         if installed is False:
             top = mod.split(".", 1)[0]
             pip = PIP_NAMES.get(top, top)

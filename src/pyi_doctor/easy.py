@@ -42,7 +42,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "step3": "3. Make it",
         "build": "Make my program",
         "building": "Working... this can take a few minutes (more for apps with OpenCV, NumPy and similar).",
-        "smoke_running": "Start test: your app opens for a few seconds and closes by itself. This is normal.",
+        "smoke_running": "Start test: pyi-doctor starts your app minimized, checks that it keeps running, then "
+                         "closes it. If you see it open and close, that is the test, not a crash.",
         "relaunch": "Your script starts sys.executable ({where}). In the exe that is the app itself, so the app "
                     "opens again and again. Run that part only outside the exe: "
                     "if not getattr(sys, 'frozen', False): ...",
@@ -58,6 +59,13 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "install": "Install {pkgs} and try again",
         "installing": "Installing {pkgs}...",
         "installed": "Installed. Making the program again...",
+        "smoke": "Start test",
+        "smoke_alive": "passed - the app started and kept running for {secs}s; pyi-doctor then closed it on purpose",
+        "smoke_exit": "passed - the app started and ended by itself without an error (code {code})",
+        "smoke_failed": "failed - {why}. Press 'Show details' for the app's output",
+        "smoke_skipped": "not run ({why})",
+        "smoke_note": "The start test opens your app and closes it again. That closing is done by pyi-doctor, "
+                      "not a crash; only 'failed' here means a problem.",
         "install_failed": "Install failed",
         "risk_low": "Antivirus risk: low",
         "risk_medium": "Antivirus risk: medium - see 'What to do next'",
@@ -67,8 +75,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "missing_title": "Some packages your app uses are not installed.",
         "optional_title": "Some packages your app uses when present are not installed.",
         "optional": "Your app tries to load {pkgs}, which this Python does not have. The exe gets only what this "
-                    "Python has, so those features would be off in the exe (no error). Install them with the "
-                    "button below, or press the build button again to build without them.",
+                    "Python has, so the parts of your app that use them may not work in the exe. Install them with "
+                    "the button below, or press the build button again to build without them.",
         "missing": "Your app imports {pkgs}, which this Python does not have. Install with the button below; "
                    "the program is made right after.",
         "locked": "A file stayed in use even after several tries (usually antivirus or OneDrive). Close the program "
@@ -107,7 +115,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "step3": "3. 만들기",
         "build": "프로그램 만들기",
         "building": "만드는 중... 몇 분 걸릴 수 있습니다(OpenCV·NumPy 같은 패키지를 쓰면 더 걸립니다).",
-        "smoke_running": "시작 테스트: 앱이 몇 초 켜졌다가 저절로 꺼집니다. 정상입니다.",
+        "smoke_running": "시작 테스트: pyi-doctor가 앱을 최소화한 채로 켜서 계속 실행되는지 확인한 뒤 직접 끕니다. "
+                         "앱이 켜졌다 꺼지는 것이 보여도 테스트이며, 튕긴 것이 아닙니다.",
         "relaunch": "스크립트가 sys.executable을 실행합니다({where}). exe에서는 이것이 앱 자신이라 앱이 계속 "
                     "다시 켜집니다. 그 부분은 exe가 아닐 때만 실행하세요: if not getattr(sys, 'frozen', False): ...",
         "checking": "컴퓨터와 앱을 점검하는 중...",
@@ -122,6 +131,13 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "install": "{pkgs} 설치하고 다시 시도",
         "installing": "{pkgs} 설치 중...",
         "installed": "설치했습니다. 프로그램을 다시 만드는 중...",
+        "smoke": "시작 테스트",
+        "smoke_alive": "통과 - 앱이 켜져서 {secs}초 동안 계속 실행됐고, 그 뒤 pyi-doctor가 일부러 껐습니다",
+        "smoke_exit": "통과 - 앱이 켜졌다가 오류 없이 스스로 끝났습니다(코드 {code})",
+        "smoke_failed": "실패 - {why}. '자세히 보기'에서 앱이 남긴 출력을 확인하세요",
+        "smoke_skipped": "하지 않음({why})",
+        "smoke_note": "시작 테스트는 앱을 켰다가 다시 끕니다. 이때 꺼지는 것은 pyi-doctor가 끈 것이며 튕긴 것이 "
+                      "아닙니다. 여기에 '실패'라고 나올 때만 문제입니다.",
         "install_failed": "설치 실패",
         "risk_low": "백신 오탐 위험: 낮음",
         "risk_medium": "백신 오탐 위험: 보통 - '다음에 할 일' 참고",
@@ -131,8 +147,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "missing_title": "앱이 쓰는 패키지가 설치되어 있지 않습니다.",
         "optional_title": "앱이 있으면 쓰는 패키지가 설치되어 있지 않습니다.",
         "optional": "앱이 {pkgs}을(를) 불러오려고 하는데 이 파이썬에 없습니다. exe에는 이 파이썬에 있는 것만 "
-                    "들어가므로 exe에서는 그 기능이 꺼집니다(오류는 나지 않습니다). 아래 버튼으로 설치하거나, "
-                    "만들기 버튼을 다시 누르면 없는 채로 만듭니다.",
+                    "들어가므로, 앱에서 이 패키지를 쓰는 기능은 exe에서 동작하지 않을 수 있습니다. 아래 버튼으로 "
+                    "설치하거나, 만들기 버튼을 다시 누르면 없는 채로 만듭니다.",
         "missing": "앱이 {pkgs}을(를) 불러오는데 이 파이썬에 없습니다. 아래 버튼으로 설치하면 바로 이어서 만듭니다.",
         "locked": "여러 번 다시 시도했지만 파일이 계속 사용 중이었습니다(대개 백신이나 OneDrive). 전에 만든 프로그램과 "
                   "그 폴더를 연 창을 닫고 버튼을 다시 누르세요.",
@@ -334,6 +350,7 @@ def result_view(report, project, lang: str, applied=None) -> Dict[str, object]:
         risk = t("risk_low" if worst < 25 else ("risk_medium" if worst < 50 else "risk_high"), lang)
     return {
         "ok": report.ok,
+        "smoke": smoke_lines(report, lang),
         "error": err,
         "title": t("ok_title" if report.ok else "fail_title", lang),
         "files": files,
@@ -342,6 +359,51 @@ def result_view(report, project, lang: str, applied=None) -> Dict[str, object]:
         "risk": risk,
         "install": sorted(set(install)),
     }
+
+
+_SMOKE_WHY = {
+    "en": {"exit": "the app closed {secs}s after it started (exit code {code})",
+           "dialog": "an error window appeared: {text}",
+           "printed": "the app kept running but printed an error",
+           "error": "{text}"},
+    "ko": {"exit": "앱이 켜진 지 {secs}초 만에 꺼졌습니다(종료 코드 {code})",
+           "dialog": "오류 창이 떴습니다: {text}",
+           "printed": "앱은 켜져 있었지만 오류를 출력했습니다",
+           "error": "{text}"},
+}
+_KIND = {"en": {"onedir": "portable", "onefile": "single exe"}, "ko": {"onedir": "포터블", "onefile": "exe 하나짜리"}}
+
+
+def smoke_lines(report, lang: str) -> List[str]:
+    """One plain line per start-tested exe: passed (and why the app closed) or failed (and why)."""
+    step = report.step("smoke") if report is not None else None
+    if step is None:
+        return []
+    if step.status == "skipped":
+        return [t("smoke_skipped", lang, why=step.message)] if "disabled" not in step.message else []
+    why = _SMOKE_WHY.get(lang, _SMOKE_WHY["en"])
+    kinds = _KIND.get(lang, _KIND["en"])
+    out = []
+    for r in step.data.get("results") or []:
+        label = kinds.get(r.get("target"), r.get("target") or "")
+        st = r.get("status")
+        if st == "passed-alive":
+            text = t("smoke_alive", lang, secs=f"{r.get('duration', 0):.0f}")
+        elif st == "passed-exit":
+            text = t("smoke_exit", lang, code=r.get("exit_code"))
+        else:
+            msg = r.get("message") or ""
+            if msg.startswith("error dialog shown"):
+                reason = why["dialog"].format(text=msg.split(":", 1)[-1].strip().strip("'\""))
+            elif r.get("exit_code") is not None:
+                reason = why["exit"].format(secs=f"{r.get('duration', 0):.0f}", code=r.get("exit_code"))
+            elif "printed an error" in msg:
+                reason = why["printed"]
+            else:
+                reason = why["error"].format(text=msg)
+            text = t("smoke_failed", lang, why=reason)
+        out.append(f"{label}: {text}" if label else text)
+    return out
 
 
 CHECK_PLAIN = {
@@ -399,7 +461,6 @@ def _imports(project):
 
 
 def _not_installed(project, mods) -> List[str]:
-    import importlib.util
     from pathlib import Path
 
     from .actions import PIP_NAMES
@@ -407,17 +468,25 @@ def _not_installed(project, mods) -> List[str]:
     entry = Path(project.entry_path)
     local = {p.stem for p in entry.parent.glob("*.py*")} | {p.name for p in entry.parent.iterdir() if p.is_dir()}
     std = set(getattr(sys, "stdlib_module_names", ())) | set(sys.builtin_module_names)
-    out = []
-    for m in sorted(mods):
-        if m in std or m in local or m == "__future__" or not m.isidentifier():
-            continue
-        try:
-            found = importlib.util.find_spec(m) is not None
-        except (ImportError, ValueError):
-            found = True
-        if not found:
-            out.append(PIP_NAMES.get(m, m))
+    from ._env import find
+
+    check = [m for m in sorted(mods)
+             if not (m in std or m in local or m == "__future__" or not m.isidentifier())]
+    # a fresh interpreter: what PyInstaller sees, including packages installed after this window started
+    found = find(check)
+    out = [PIP_NAMES.get(m, m) for m in check if found.get(m) is False]
     return sorted(set(out))
+
+
+# packages whose import loads cv2 (the app may never import cv2 itself)
+_CV2_USERS = {"cv2", "mediapipe", "ultralytics", "supervision", "imutils", "albumentations", "insightface",
+              "face_recognition", "deepface", "easyocr", "paddleocr", "rembg", "cvzone"}
+
+
+def uses_opencv(project) -> bool:
+    """The entry script imports cv2 or a package that loads it."""
+    req, opt = _imports(project)
+    return bool((req | opt) & _CV2_USERS)
 
 
 def missing_imports(project) -> List[str]:
@@ -484,11 +553,49 @@ def pip_install(packages: List[str], timeout: float = 900) -> Tuple[bool, str]:
     if len(cmd) == 4:  # nothing valid to install
         return False, "no valid package name"
     try:
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout,
+                              stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, str(exc)
     out = (proc.stdout or b"").decode("utf-8", "replace")
-    return proc.returncode == 0, "\n".join(out.strip().splitlines()[-5:])
+    lines = out.strip().splitlines()
+    if proc.returncode != 0:
+        return False, "\n".join(_pip_reason(lines))
+    from ._env import find, fix_opencv, refresh
+
+    refresh()
+    tail = lines[-3:]
+    # mediapipe and others pull another OpenCV package next to the installed one; keep only one
+    changed, cv_log = fix_opencv()
+    if cv_log:
+        tail.append(cv_log)
+    from .actions import PIP_NAMES
+
+    module_of = {v.lower(): k.split(".")[0] for k, v in PIP_NAMES.items()}
+    mods = {}
+    for p in cmd[4:]:
+        base = p.split("[", 1)[0]
+        m = module_of.get(base.lower(), base)
+        if m.isidentifier():  # import name known; others (opencv-contrib-python, ...) are not checked
+            mods[p] = m
+    found = find(mods.values())
+    lost = [p for p, m in mods.items() if found.get(m) is False and p.lower() != "pyinstaller"]
+    if lost:
+        tail.append(f"pip finished, but {sys.executable} still cannot import {', '.join(lost)}")
+        return False, "\n".join(tail)
+    return True, "\n".join(tail)
+
+
+def _pip_reason(lines: List[str]) -> List[str]:
+    """The lines of failed pip output that say why (no matching wheel, no network, ...), else the last ones."""
+    keys = ("No matching distribution", "Could not find a version", "requires a different Python",
+            "Failed to establish", "Permission denied", "Access is denied", "error:", "ERROR:")
+    why = [x.strip() for x in lines if any(k in x for k in keys)]
+    if any("No matching distribution" in x or "Could not find a version" in x or "different Python" in x
+           for x in why):
+        why.append(f"(no build of it for Python {sys.version_info[0]}.{sys.version_info[1]} on this system; "
+                   "build with another Python: pyi-doctor build --python 3.12)")
+    return (why or lines)[-5:]
 
 
 def prepare_icon(picture, project_root) -> "Path":

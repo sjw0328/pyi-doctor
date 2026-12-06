@@ -46,7 +46,7 @@ dist/release/
 |---|---|
 | Portable build | PyInstaller **onedir** build (default) with `--noupx`, a Windows version resource and your icon. Optional **onefile** build. |
 | Installer | Writes an Inno Setup script (fixed AppId for upgrades, per-user install by default, modern wizard, Start menu / optional desktop shortcut, uninstaller, English + Korean and other languages) and compiles it. When Inno Setup is not installed on Windows, the pinned Inno Setup release is downloaded into the cache first (see Requirements). |
-| Smoke test | Copies each build to a temp folder and starts it with Python's environment variables and folders removed from the environment. Reports missing modules, data files and DLL errors with hints (e.g. "add 'x' to hidden_imports"). |
+| Smoke test | Copies each build to a temp folder and starts it with Python's environment variables and folders removed from the environment. Reports missing modules, data files and DLL errors with hints (e.g. "add 'x' to hidden_imports"). On Windows the app starts minimized without taking the focus (`pyi-doctor smoke --show` to see it); an app still running after `smoke_timeout` seconds is closed by the test on purpose and counts as passed, so a window that opens and closes during the build is the test, not a crash. |
 | Fix loop | `--fix`: an installed module reported missing goes to `hidden_imports`, a missing bundled file found in the project folder goes to `add_data`, a package whose DLLs were left out goes to `collect_all`, then it rebuilds (up to 4 builds). `--write` saves the additions to `pyproject.toml`. |
 | Native libraries | Packages the app imports that load a DLL / shared library from their own folder at run time and have no PyInstaller hook (for example `mediapipe`) are bundled whole (`--collect-all`) automatically; after the build, libraries of imported packages that are still missing are reported (heuristic). |
 | multiprocessing | Every build adds a small runtime hook so a `multiprocessing` child process (also one started by a library) runs only its work instead of a second copy of the app, with or without `freeze_support()` in the app. |
@@ -103,7 +103,7 @@ With `--brief` the commands print only what needs action, one line each, and `--
 $ pyi-doctor build
 guessed: entry=main.py name=demo console=true
 FAILED: 8 steps, 1 need attention
-FAIL smoke: onedir: failed
+FAIL smoke: onedir: failed (exited with code 1 (expected 0))
 release: /work/demo/dist/release (4 files)
 next: add 'requests' to hidden_imports (or check that the package is installed in the build environment)
 ```
@@ -113,7 +113,7 @@ On the example above the build output went from 2,155 to 703 characters.
 `build --json` prints the result as one JSON object. Each next step is an action with a stable `kind`, the setting `key` and the `value` to apply, so an agent does not have to parse sentences:
 
 ```json
-{"ok":false,"steps":[{"name":"smoke","status":"failed","message":"onedir: failed"}],
+{"ok":false,"steps":[{"name":"smoke","status":"failed","message":"onedir: failed (exited with code 1 (expected 0))"}],
  "actions":[{"kind":"add_hidden_import","text":"add 'pefile' to hidden_imports ...","key":"hidden_imports","value":"pefile","auto":true}],
  "release":"/work/demo/dist/release","report":"/work/demo/dist/release/report.json"}
 ```
@@ -318,7 +318,7 @@ Without arguments the window opens when a screen is available; in AI-agent envir
 
 A tkinter window with three tabs.
 
-**Easy** (opens first, English or Korean by system language; the button at the top right switches): choose a `.py` file or folder, check the settings (program name, icon, version, made by, window/console type), press *Make my program*. *Choose icon...* takes an `.ico`, `.png` or `.jpg` and makes an `.ico` in the project folder (a square PNG up to 256x256 works without extra packages; other pictures need Pillow, which the window can install). *Save settings* keeps the settings in `pyproject.toml` with a fixed `app_id` so later versions upgrade the installed one. The quick checks run first; missing modules and data files reported by the start test are added and the app is rebuilt (up to 3 builds); when a package is missing on the computer, a button installs it with pip into the Python that runs pyi-doctor and builds again. The result is shown in plain words: which files to share (installer, portable zip, single exe), the antivirus risk level and what to do next.
+**Easy** (opens first, English or Korean by system language; the button at the top right switches): choose a `.py` file or folder, check the settings (program name, icon, version, made by, window/console type), press *Make my program*. *Choose icon...* takes an `.ico`, `.png` or `.jpg` and makes an `.ico` in the project folder (a square PNG up to 256x256 works without extra packages; other pictures need Pillow, which the window can install). *Save settings* keeps the settings in `pyproject.toml` with a fixed `app_id` so later versions upgrade the installed one. The quick checks run first; missing modules and data files reported by the start test are added and the app is rebuilt (up to 3 builds); when a package is missing on the computer, a button installs it with pip into the Python that runs pyi-doctor and builds again. The result is shown in plain words: which files to share (installer, portable zip, single exe), the start test result (passed means the app started; pyi-doctor closed it on purpose), the antivirus risk level and what to do next. Whether a package is installed is checked with a newly started Python, the one PyInstaller also uses, so a package installed while the window is open is found. After an install, when more than one OpenCV package is installed (mediapipe pulls opencv-contrib-python, for example), only one is kept.
 
 ![Easy tab](https://raw.githubusercontent.com/sjw0328/pyi-doctor/main/docs/gui-easy-en.png)
 
@@ -408,12 +408,12 @@ pyi-doctor does not obfuscate, encrypt or otherwise hide code from scanners. It 
 | release folder (zip + checksums) | 1.5 s |
 | **total** | **19.7 s** |
 
-Test suite: 327 tests (including 3 real PyInstaller builds, 2 cross builds and an Inno Setup download on Windows), passing on Linux with Python 3.9 to 3.15 and 3.16.0a2. The full Windows pipeline (onedir, onefile, start test, Inno Setup download and installer, installed app started) was also run with Windows Python 3.15.2 and 3.16.0a2 under Wine 11. CI runs the unit tests on Python 3.9–3.15 on Linux and Windows, and the cross build for each of these versions on Linux with a start test on Windows. Windows-specific paths (version resource, Inno Setup compilation, Defender scan, error-dialog detection in the smoke test) run in the Windows CI jobs.
+Test suite: 339 tests (including 3 real PyInstaller builds, 2 cross builds and an Inno Setup download on Windows), passing on Linux with Python 3.9 to 3.15 and 3.16.0a2. The full Windows pipeline (onedir, onefile, start test, Inno Setup download and installer, installed app started) was also run with Windows Python 3.15.2 and 3.16.0a2 under Wine 11. CI runs the unit tests on Python 3.9–3.15 on Linux and Windows, and the cross build for each of these versions on Linux with a start test on Windows. Windows-specific paths (version resource, Inno Setup compilation, Defender scan, error-dialog detection in the smoke test) run in the Windows CI jobs.
 
 ## Known limitations
 
 - Windows features (installer, version resource, Defender scan) need Windows. On other systems the `.iss` script is still written.
-- The smoke test is a heuristic. It removes Python from the environment but does not reproduce a clean PC (installed DLLs, Visual C++ runtime, fonts, etc.). GUI apps that keep running are counted as started. Windowed apps that crash show a PyInstaller error dialog; on Windows pyi-doctor looks for that dialog by window title, which may not catch every case.
+- The smoke test is a heuristic. It removes Python from the environment but does not reproduce a clean PC (installed DLLs, Visual C++ runtime, fonts, etc.). GUI apps that keep running are counted as started. Apps that set their own window state may still show during the test. Windowed apps that crash show a PyInstaller error dialog; on Windows pyi-doctor looks for that dialog by window title, which may not catch every case.
 - The bootloader check compares the exe's code section (`.text`) with stock PyInstaller Windows bootloaders found on this machine: the installed PyInstaller (on Windows) and the `win_amd64` wheels cached by `--target win`. An exe made with a PyInstaller version that is not present is reported as `unknown` and not scored.
 - License notices come from package metadata, which can be missing or wrong; packages loaded dynamically may be missed. Review the generated file.
 - Guessed settings and the quick checks are heuristics based on file names and imports; they can be wrong or miss problems.

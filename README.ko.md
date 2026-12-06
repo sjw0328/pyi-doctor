@@ -41,7 +41,7 @@ print(report.ok)
 |---|---|
 | 포터블 빌드 | PyInstaller **onedir** 빌드(기본). `--noupx`, Windows 버전 정보, 아이콘 적용. **onefile** 빌드 선택 가능 |
 | 설치 프로그램 | Inno Setup 스크립트 생성(업그레이드용 고정 AppId, 기본 사용자별 설치, 시작 메뉴·선택형 바탕화면 바로가기, 제거 프로그램, 한/영 등 다국어) 후 컴파일. 윈도우에 Inno Setup이 없으면 고정 버전을 캐시에 먼저 내려받음(요구 사항 참고) |
-| 스모크 테스트 | 빌드 결과를 임시 폴더로 복사하고 파이썬 관련 환경 변수·경로를 뺀 상태로 실행. 누락 모듈·데이터 파일·DLL 오류를 찾아 힌트 제시 |
+| 스모크 테스트 | 빌드 결과를 임시 폴더로 복사하고 파이썬 관련 환경 변수·경로를 뺀 상태로 실행. 누락 모듈·데이터 파일·DLL 오류를 찾아 힌트 제시. Windows에서는 앱을 최소화한 채(포커스 없이) 켜고(`pyi-doctor smoke --show`로 보이게 실행), `smoke_timeout`초 뒤에도 실행 중이면 테스트가 일부러 끄고 통과로 봅니다. 빌드 중에 창이 켜졌다 꺼지는 것은 이 테스트이며 튕긴 것이 아닙니다 |
 | 자동 수정 | `--fix`: 빠졌다고 나온 모듈이 빌드 환경에 설치돼 있으면 `hidden_imports`에, 빠진 번들 파일이 프로젝트 폴더에 있으면 `add_data`에, DLL이 빠진 패키지는 `collect_all`에 넣고 다시 빌드(최대 4번). `--write`는 추가한 값을 `pyproject.toml`에 저장 |
 | 네이티브 라이브러리 | 앱이 불러오는 패키지가 실행 중에 자기 폴더의 DLL을 직접 불러오고 PyInstaller 훅이 없으면(예: `mediapipe`) 자동으로 통째로 넣습니다(`--collect-all`). 빌드 뒤에도 빠진 라이브러리가 있으면 알려 줍니다(휴리스틱). |
 | multiprocessing | 모든 빌드에 작은 런타임 훅을 넣어, `multiprocessing` 자식 프로세스(라이브러리가 만든 것 포함)가 앱을 다시 띄우지 않고 맡은 작업만 하게 합니다. 앱에 `freeze_support()`가 없어도 됩니다. |
@@ -92,7 +92,7 @@ pyi-doctor init --write          # 추정값 + 새 고정 app_id를 pyproject.to
 $ pyi-doctor build
 guessed: entry=main.py name=demo console=true
 FAILED: 8 steps, 1 need attention
-FAIL smoke: onedir: failed
+FAIL smoke: onedir: failed (exited with code 1 (expected 0))
 release: /work/demo/dist/release (4 files)
 next: add 'requests' to hidden_imports (or check that the package is installed in the build environment)
 ```
@@ -102,7 +102,7 @@ next: add 'requests' to hidden_imports (or check that the package is installed i
 `build --json`은 결과를 JSON 하나로 출력합니다. 다음 할 일은 고정된 `kind`, 바꿀 설정 `key`, 넣을 `value`를 가진 action으로 나오므로 에이전트가 문장을 해석할 필요가 없습니다.
 
 ```json
-{"ok":false,"steps":[{"name":"smoke","status":"failed","message":"onedir: failed"}],
+{"ok":false,"steps":[{"name":"smoke","status":"failed","message":"onedir: failed (exited with code 1 (expected 0))"}],
  "actions":[{"kind":"add_hidden_import","text":"add 'pefile' to hidden_imports ...","key":"hidden_imports","value":"pefile","auto":true}],
  "release":"/work/demo/dist/release","report":"/work/demo/dist/release/report.json"}
 ```
@@ -244,7 +244,7 @@ pyi-doctor shortcut   # 선택: 바탕화면에 바로가기를 만들고, 다�
 
 tkinter로 만든 창이며 탭이 세 개입니다.
 
-**쉬운 빌드** (처음 열리는 탭, 시스템 언어에 따라 한국어·영어, 오른쪽 위 버튼으로 전환): `.py` 파일이나 폴더를 고르고, 설정(프로그램 이름, 아이콘, 버전, 만든 사람/회사, 창/콘솔 방식)을 확인한 뒤 *프로그램 만들기*를 누릅니다. *아이콘 선택...*은 `.ico`, `.png`, `.jpg`를 받아 프로젝트 폴더에 `.ico`를 만듭니다(256x256 이하 정사각형 PNG는 추가 패키지 없이, 그 외 그림은 Pillow가 필요하며 창에서 설치할 수 있음). *설정 저장*은 설정을 고정 `app_id`와 함께 `pyproject.toml`에 저장해, 다음 버전이 설치된 버전을 업그레이드하게 합니다. 먼저 빠른 점검을 하고, 실행 테스트에서 빠진 모듈·데이터 파일이 나오면 채워 넣고 다시 빌드합니다(최대 3번). 컴퓨터에 패키지가 없으면 버튼 하나로 pyi-doctor를 실행 중인 파이썬에 pip로 설치하고 다시 빌드합니다. 결과는 나눠 줄 파일(설치 파일, 포터블 zip, exe 하나), 백신 오탐 위험 정도, 다음에 할 일로 쉬운 말로 보여 줍니다.
+**쉬운 빌드** (처음 열리는 탭, 시스템 언어에 따라 한국어·영어, 오른쪽 위 버튼으로 전환): `.py` 파일이나 폴더를 고르고, 설정(프로그램 이름, 아이콘, 버전, 만든 사람/회사, 창/콘솔 방식)을 확인한 뒤 *프로그램 만들기*를 누릅니다. *아이콘 선택...*은 `.ico`, `.png`, `.jpg`를 받아 프로젝트 폴더에 `.ico`를 만듭니다(256x256 이하 정사각형 PNG는 추가 패키지 없이, 그 외 그림은 Pillow가 필요하며 창에서 설치할 수 있음). *설정 저장*은 설정을 고정 `app_id`와 함께 `pyproject.toml`에 저장해, 다음 버전이 설치된 버전을 업그레이드하게 합니다. 먼저 빠른 점검을 하고, 실행 테스트에서 빠진 모듈·데이터 파일이 나오면 채워 넣고 다시 빌드합니다(최대 3번). 컴퓨터에 패키지가 없으면 버튼 하나로 pyi-doctor를 실행 중인 파이썬에 pip로 설치하고 다시 빌드합니다. 결과는 나눠 줄 파일(설치 파일, 포터블 zip, exe 하나), 시작 테스트 결과(통과는 앱이 켜졌다는 뜻이며 끈 것은 pyi-doctor), 백신 오탐 위험 정도, 다음에 할 일로 쉬운 말로 보여 줍니다. 패키지 설치 여부는 PyInstaller가 쓰는 것과 같이 새로 띄운 파이썬으로 확인하므로, 창을 연 채로 설치한 패키지도 찾습니다. 설치 뒤 OpenCV 패키지가 둘 이상(예: mediapipe가 opencv-contrib-python을 함께 설치)이면 하나만 남깁니다.
 
 ![쉬운 빌드 탭](https://raw.githubusercontent.com/sjw0328/pyi-doctor/main/docs/gui-easy-ko.png)
 
@@ -288,12 +288,12 @@ pyi-doctor는 코드를 난독화·암호화하거나 검사를 피하도록 숨
 
 `examples/hello`, Linux x86_64, Python 3.13, PyInstaller 6.22.3 기준(설치 프로그램 단계는 Windows 전용이라 제외): onedir 4.5초, onefile 12.2초, 라이선스·SBOM 0.8초, 스모크 테스트 0.6초, 진단 0.1초 미만, 릴리스 정리 1.5초, **합계 19.7초**.
 
-테스트: 327개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), 리눅스의 Python 3.9~3.15와 3.16.0a2에서 통과합니다. 윈도우 전체 과정(onedir·onefile·실행 테스트·Inno Setup 다운로드와 설치 프로그램·설치된 앱 실행)도 Wine 11에서 Windows Python 3.15.2와 3.16.0a2로 확인했습니다. CI는 Linux·Windows에서 Python 3.9~3.15로 유닛 테스트를, Linux에서 버전별 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
+테스트: 339개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), 리눅스의 Python 3.9~3.15와 3.16.0a2에서 통과합니다. 윈도우 전체 과정(onedir·onefile·실행 테스트·Inno Setup 다운로드와 설치 프로그램·설치된 앱 실행)도 Wine 11에서 Windows Python 3.15.2와 3.16.0a2로 확인했습니다. CI는 Linux·Windows에서 Python 3.9~3.15로 유닛 테스트를, Linux에서 버전별 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
 
 ## 알려진 한계
 
 - 설치 프로그램·버전 정보·Defender 검사는 Windows에서만 동작합니다. 다른 OS에서는 `.iss` 스크립트만 생성합니다.
-- 스모크 테스트는 휴리스틱입니다. 파이썬 환경은 빼지만 깨끗한 PC(설치된 DLL, Visual C++ 런타임, 글꼴 등)를 재현하지는 않습니다. 계속 실행 중인 GUI 앱은 "시작됨"으로 봅니다. 창 모드 앱이 오류로 멈추면 PyInstaller 오류 창이 뜨는데, Windows에서 창 제목으로 이를 찾으며 모든 경우를 잡지 못할 수 있습니다.
+- 스모크 테스트는 휴리스틱입니다. 파이썬 환경은 빼지만 깨끗한 PC(설치된 DLL, Visual C++ 런타임, 글꼴 등)를 재현하지는 않습니다. 계속 실행 중인 GUI 앱은 "시작됨"으로 봅니다. 창 상태를 직접 정하는 앱은 테스트 중에 보일 수 있습니다. 창 모드 앱이 오류로 멈추면 PyInstaller 오류 창이 뜨는데, Windows에서 창 제목으로 이를 찾으며 모든 경우를 잡지 못할 수 있습니다.
 - 부트로더 확인은 exe의 코드 섹션(`.text`)을 이 PC에 있는 PyInstaller 기본 윈도우 부트로더(설치된 PyInstaller(윈도우), `--target win`이 캐시한 `win_amd64` wheel)와 비교합니다. 이 PC에 없는 PyInstaller 버전으로 만든 exe는 `unknown`으로 표시되고 점수에 넣지 않습니다.
 - 라이선스 고지는 패키지 메타데이터에서 만들며 메타데이터가 없거나 틀릴 수 있고, 동적으로 불러오는 패키지는 빠질 수 있습니다. 생성된 파일을 검토해야 합니다.
 - `--fix`는 실행 테스트의 오류 메시지를 보고 `hidden_imports`(빌드 환경에 설치된 모듈)와 `add_data`(프로젝트 폴더에 있는 파일)만 추가하며 코드는 고치지 않습니다. 작업 폴더 기준으로 여는 파일은 알려 주기만 합니다. 추가된 설정을 검토해야 합니다.

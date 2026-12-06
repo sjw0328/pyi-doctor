@@ -702,6 +702,11 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
             lines.append("")
             lines.append(easy.t("files", self.lang) + ":")
             lines += [f"  • {n}  ({h})" for n, h in view["files"]]
+        if view.get("smoke"):
+            lines.append("")
+            lines.append(easy.t("smoke", self.lang) + ":")
+            lines += [f"  • {x}" for x in view["smoke"]]
+            lines.append("  " + easy.t("smoke_note", self.lang))
         if view.get("error"):
             lines.append("")
             lines.append(easy.t("error", self.lang) + ":")
@@ -838,7 +843,10 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
             self.easy_status.set(easy.t("installed", self.lang))
             self.root.after(300, self._easy_build)
         else:
-            self.easy_status.set(f"{easy.t('install_failed', self.lang)}: {out.splitlines()[-1] if out else ''}")
+            self.easy_status.set(easy.t("install_failed", self.lang))
+            self._easy_result({"ok": False, "title": easy.t("install_failed", self.lang), "files": [], "fixed": [],
+                               "risk": None, "todo": [x for x in (out or "").splitlines() if x.strip()][-6:],
+                               "install": list(self.easy_install)})
 
     # ------------------------------------------------------------ helpers
     def _browse(self, var, filetypes) -> None:

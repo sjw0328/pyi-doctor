@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.2.2 - 2026-12-06
+
+Start test that looked like a crash
+
+- The start test opens the built app and, when it is still running after `smoke_timeout` seconds, closes it on purpose. Seen during a build, that looked like an exe that crashes. On Windows the app now starts minimized without taking the focus (`STARTUPINFO` `SW_SHOWMINNOACTIVE`); `pyi-doctor smoke --show` starts it normally. Library: `smoke.run(..., minimized=True)`.
+- The step message says what happened: `passed-alive (ran 15s, then closed by pyi-doctor on purpose)`, `passed-exit (the app ended by itself, code 0)`, `failed (exited with code 1 (expected 0))`. `pyi-doctor smoke` prints the same note.
+- Easy tab: the result shows a "Start test" section per exe (passed and why the app closed, or failed and why) with a note that the closing is done by pyi-doctor. The status line during the test says the same. Library: `pyi_doctor.easy.smoke_lines()`.
+
+Packages installed while the window is open
+
+- Fixed: after the install button (or `pip install` in another window) the Easy tab kept saying the package was missing. When the Python is installed for all users, pip installs into the per-user folder (`%APPDATA%\Python\PythonXY\site-packages`); if that folder did not exist when pyi-doctor started, the running window never looked there, while PyInstaller (a new process) did. Package checks (`imports`, `optional_imports`, the `install_package` / `add_hidden_import` choice after a start test) now ask a newly started `sys.executable`, as PyInstaller sees it, and the running process adds the per-user folder when it appears. The same applied to PyInstaller installed with the button. Library: `pyi_doctor._env`.
+- After the install button, the packages are looked up again; when pip finished but the Python still cannot import one, the install is reported as failed with the Python's path. When pip fails, the lines that say why are shown (no build for this Python version: with a hint to `build --python 3.12`), in the result area instead of one cut line.
+- The `optional_imports` text no longer says the exe runs "without error": code that uses a missing package may fail in the exe.
+- pip runs without a console window from the window app.
+
+OpenCV installed more than once
+
+- `opencv-python`, `opencv-contrib-python` and their `-headless` variants all install the same `cv2` folder. mediapipe 1.x pulls `opencv-contrib-python`, so installing it next to `opencv-python` leaves two packages overwriting each other's files, which can break `cv2` in the exe. New check `opencv` (warning) when the app imports `cv2` or a package that loads it (mediapipe, ultralytics, ...). After the Easy tab installs packages, only one OpenCV package is kept (contrib if any, with GUI support if any had it), same version. Library: `pyi_doctor._env.opencv_conflict()`, `fix_opencv()`.
+
+Tested: full test suite (339 tests) on Linux with Python 3.13. The minimized start was not run on Windows for this release.
+
 ## 2.2.1 - 2026-12-06
 
 Build with another Python version

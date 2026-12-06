@@ -11,6 +11,9 @@ Outcome rules:
 * still running when the timeout elapses           -> passed ("alive"; e.g. GUI apps)
 * exits with another code, or (Windows) an error
   dialog from the PyInstaller bootloader is shown  -> failed
+
+On Windows the app is started minimized without taking the focus (``minimized``), so the test does not
+look like a window that opens and crashes; a still-running app is closed by the test on purpose.
 """
 
 from __future__ import annotations
@@ -143,12 +146,15 @@ def run_command(
     timeout: float,
     env: Optional[Dict[str, str]] = None,
     expect_exit_code: Optional[int] = None,
+    minimized: bool = True,
 ) -> SmokeResult:
     """Run ``cmd`` and classify the outcome (used by :func:`run`; testable directly)."""
     start = time.monotonic()
     kwargs: dict = {}
     if sys.platform == "win32":
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        if minimized:
+            kwargs["startupinfo"] = _minimized_startupinfo()
     else:
         kwargs["start_new_session"] = True
     out_file = tempfile.TemporaryFile()
@@ -227,13 +233,19 @@ def run(
     timeout: float = 15.0,
     isolate: bool = True,
     expect_exit_code: Optional[int] = None,
+    minimized: bool = True,
 ) -> SmokeResult:
-    """Copy ``exe`` to a temp folder and start it with a reduced environment."""
+    """Copy ``exe`` to a temp folder and start it with a reduced environment.
+
+    ``minimized`` (Windows): the app's first window (and a console app's console) starts minimized and does
+    not take the focus. Apps that pick their own window state may still show.
+    """
     exe = Path(exe)
     if not exe.is_file():
         return SmokeResult(False, "error", None, 0.0, message=f"{exe} not found")
     if not isolate:
-        return run_command([str(exe), *args], cwd=exe.parent, timeout=timeout, expect_exit_code=expect_exit_code)
+        return run_command([str(exe), *args], cwd=exe.parent, timeout=timeout, expect_exit_code=expect_exit_code,
+                           minimized=minimized)
     _clean_old_dirs()
     tmp = Path(tempfile.mkdtemp(prefix="pyi-doctor-smoke-"))
     try:
@@ -242,7 +254,8 @@ def run(
         except OSError as exc:  # antivirus holding the new exe, disk full, ...
             return SmokeResult(False, "error", None, 0.0, message=f"could not copy the exe for the start test: {exc}")
         return run_command(
-            [str(staged), *args], cwd=tmp, timeout=timeout, env=clean_env(), expect_exit_code=expect_exit_code
+            [str(staged), *args], cwd=tmp, timeout=timeout, env=clean_env(), expect_exit_code=expect_exit_code,
+            minimized=minimized,
         )
     finally:
         _cleanup(tmp)
@@ -282,6 +295,17 @@ def _clean_old_dirs(max_age: float = 3600.0) -> None:
 
 
 # ---------------------------------------------------------------- Windows only
+SW_SHOWMINNOACTIVE = 7
+
+
+def _minimized_startupinfo():  # pragma: no cover - Windows only
+    """STARTUPINFO asking Windows to show the first window minimized, without activating it."""
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = SW_SHOWMINNOACTIVE
+    return si
+
+
 def _find_error_window(root_pid: int) -> str:  # pragma: no cover - Windows only
     """Return the title (or text) of an error dialog owned by the process tree.
 

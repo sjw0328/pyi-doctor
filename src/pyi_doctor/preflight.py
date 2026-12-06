@@ -211,6 +211,16 @@ def project_checks(project: Project, *, target: str = "native") -> List[Check]:
                              f"loaded inside try/except but not installed here: {', '.join(opt)}; "
                              "the exe gets only what this Python has, so those features would be off",
                              f"pip install {' '.join(opt)} (in the Python that runs pyi-doctor)"))
+        from ._env import opencv_conflict, opencv_keep
+        from .easy import uses_opencv
+
+        cv = opencv_conflict() if target == "native" and uses_opencv(project) else {}
+        if cv:
+            out.append(Check("opencv", "warning",
+                             f"OpenCV is installed more than once ({', '.join(sorted(cv))}); they share the cv2 "
+                             "folder and overwrite each other, which can break cv2 in the exe",
+                             f"keep one: pip uninstall -y {' '.join(sorted(cv))} && pip install {opencv_keep(cv)} "
+                             "(the Easy tab does this when it installs packages)"))
         from .autodetect import relaunch_lines
 
         hits = relaunch_lines(entry)
@@ -292,6 +302,9 @@ def project_checks(project: Project, *, target: str = "native") -> List[Check]:
 def run_checks(project: Optional[Project] = None, *, target: str = "native",
                load_error: Optional[str] = None) -> List[Check]:
     """Environment checks plus project checks (or a failed ``config`` check with ``load_error``)."""
+    from ._env import refresh
+
+    refresh()  # see packages installed since this process started (the window stays open between builds)
     checks = environment_checks(target=target)
     if project is not None:
         checks.append(Check("config", "ok", f"{project.name} {project.version} in {project.root}"))

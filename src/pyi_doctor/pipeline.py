@@ -55,6 +55,16 @@ class _Timer:
         return False
 
 
+def _smoke_word(r: dict) -> str:
+    """Short outcome of one start test; says that a running app is closed by pyi-doctor on purpose."""
+    st = r.get("status")
+    if st == "passed-alive":
+        return f"passed-alive (ran {r.get('duration', 0):.0f}s, then closed by pyi-doctor on purpose)"
+    if st == "passed-exit":
+        return f"passed-exit (the app ended by itself, code {r.get('exit_code')})"
+    return f"{st} ({r.get('message', '')})"
+
+
 def build_all(
     project: Project,
     *,
@@ -228,7 +238,7 @@ def build_all(
                 d["target"] = a.kind
                 results.append(d)
         failed = [r for r in results if not r["ok"]]
-        msg = "; ".join(f"{r['target']}: {r['status']}" for r in results)
+        msg = "; ".join(f"{r['target']}: {_smoke_word(r)}" for r in results)
         record("smoke", "failed" if failed else "ok", msg, t.seconds, results=results)
     else:
         record("smoke", "skipped", "disabled", 0.0)

@@ -43,6 +43,11 @@ def pyinstaller_available() -> bool:
     # code is never imported into pyi-doctor.
     import importlib.util
 
+    if importlib.util.find_spec("PyInstaller") is not None:
+        return True
+    from ._env import refresh
+
+    refresh()  # installed after this process started (pip's per-user folder, for example)
     return importlib.util.find_spec("PyInstaller") is not None
 
 
