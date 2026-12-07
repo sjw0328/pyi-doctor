@@ -210,7 +210,9 @@ def embed_python(version: Optional[str] = None, *, cache: Optional[Path] = None,
 def _pip(args: Sequence[str], *, cwd: Path, windows_markers: bool = True, timeout: float = 1800) -> subprocess.CompletedProcess:
     import importlib.util
 
-    if importlib.util.find_spec("pip") is None:
+    from .._env import ensure_pip
+
+    if importlib.util.find_spec("pip") is None and not ensure_pip():
         raise ToolNotFoundError(
             "the cross build downloads Windows wheels with pip, which is not installed in this environment "
             "(python -m ensurepip, or uv pip install pip)"
@@ -231,7 +233,12 @@ def pyinstaller_windows(*, cache: Optional[Path] = None, log: Optional[Logger] =
     say = log or (lambda m: None)
     ver = pyinstaller_version()
     if not ver:
-        raise ToolNotFoundError("PyInstaller is not installed in this Python environment (pip install pyinstaller)")
+        from .._env import ensure_pyinstaller
+
+        problem = ensure_pyinstaller(say)
+        ver = pyinstaller_version()
+        if problem or not ver:
+            raise ToolNotFoundError(problem or "PyInstaller is not installed in this Python environment")
     folder = cache_dir(cache) / "pyinstaller-win" / ver
     if (folder / "PyInstaller" / "bootloader" / "Windows-64bit-intel" / "run.exe").is_file():
         return folder / "PyInstaller"
@@ -240,6 +247,7 @@ def pyinstaller_windows(*, cache: Optional[Path] = None, log: Optional[Logger] =
     shutil.rmtree(dl, ignore_errors=True)
     dl.mkdir(parents=True)
     proc = _pip(["download", f"pyinstaller=={ver}", "--no-deps", "--only-binary=:all:", "--platform", PLATFORM,
+                 "--ignore-requires-python",  # py3-none wheel; refused on Pythons newer than PyInstaller (3.16)
                  "--dest", str(dl), "--quiet", "--disable-pip-version-check"], cwd=dl, windows_markers=False)
     wheels = list(dl.glob("*.whl"))
     if proc.returncode != 0 or not wheels:

@@ -135,16 +135,16 @@ def environment_checks(*, target: str = "native") -> List[Check]:
         if problem and "yet" in problem:
             # Python newer than every PyInstaller release (a 3.16 prerelease, say): may work, unsupported upstream.
             out.append(Check("pyinstaller", "warning", problem + "; builds may work but are untested upstream",
-                             "use a released Python for builds you distribute; on this Python, pip needs "
-                             "'pip install --ignore-requires-python pyinstaller'"))
+                             "use a released Python for builds you distribute"))
         elif problem:
             out.append(Check("pyinstaller", "failed", problem,
                              f"{Path(sys.executable).name} -m pip install -U pyinstaller"))
         else:
             out.append(Check("pyinstaller", "ok", f"PyInstaller {ver or '?'}"))
     else:
-        out.append(Check("pyinstaller", "failed", "PyInstaller is not installed in this Python",
-                         f"{Path(sys.executable).name} -m pip install pyinstaller"))
+        out.append(Check("pyinstaller", "warning", "PyInstaller is not installed in this Python",
+                         "build installs it automatically ("
+                         f"{Path(sys.executable).name} -m pip install --ignore-requires-python pyinstaller)"))
 
     if sys.prefix != getattr(sys, "base_prefix", sys.prefix):
         out.append(Check("venv", "ok", f"virtual environment: {sys.prefix}"))

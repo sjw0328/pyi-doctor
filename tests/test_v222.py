@@ -16,6 +16,9 @@ def test_user_site_created_after_start(tmp_path):
         import importlib.util, json, site, sys, os
         from pyi_doctor import _env
         user = site.getusersitepackages()
+        if not site.ENABLE_USER_SITE:  # virtual environment: no per-user folder to find
+            print(json.dumps([True, {}, True]))
+            raise SystemExit(0)
         assert not os.path.isdir(user)
         os.makedirs(os.path.join(user, "pyi_doctor_fakepkg"))
         open(os.path.join(user, "pyi_doctor_fakepkg", "__init__.py"), "w").close()

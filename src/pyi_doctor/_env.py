@@ -162,3 +162,63 @@ def fix_opencv(timeout: float = 900) -> tuple:
         return False, "\n".join(x for x in log if x)
     refresh()
     return True, "\n".join(x for x in log if x)
+
+
+def _pip_cmd(args: List[str], timeout: float) -> subprocess.CompletedProcess:
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    return subprocess.run([sys.executable, "-m", "pip", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          timeout=timeout, text=True, encoding="utf-8", errors="replace", creationflags=flags)
+
+
+def ensure_pip(timeout: float = 600) -> bool:
+    """Make ``python -m pip`` usable (virtual environments made by uv have no pip): ``ensurepip`` if missing."""
+    refresh()
+    if importlib.util.find_spec("pip") is not None:
+        return True
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        subprocess.run([sys.executable, "-m", "ensurepip", "--default-pip"], stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, timeout=timeout, creationflags=flags)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    refresh()
+    return importlib.util.find_spec("pip") is not None
+
+
+def pyinstaller_requirement() -> str:
+    """The PyInstaller requirement for this Python (same minimums as the package dependencies)."""
+    minor = sys.version_info[:2]
+    if minor >= (3, 15):
+        return "pyinstaller>=6.21"
+    if minor == (3, 14):
+        return "pyinstaller>=6.15"
+    if minor == (3, 13):
+        return "pyinstaller>=6.10"
+    return "pyinstaller>=6.0"
+
+
+def ensure_pyinstaller(log=None, timeout: float = 1800) -> Optional[str]:
+    """Install PyInstaller into this Python when it is missing; return an error text, or None when available.
+
+    On a Python newer than every PyInstaller release (3.16 prereleases, for example) pip refuses PyInstaller
+    because of its ``Requires-Python``; pyi-doctor then does not depend on it and installs it here with
+    ``--ignore-requires-python``.
+    """
+    refresh()
+    if importlib.util.find_spec("PyInstaller") is not None:
+        return None
+    say = log or (lambda m: None)
+    if not ensure_pip():
+        return "PyInstaller is not installed and pip is not available in this Python (python -m ensurepip)"
+    req = pyinstaller_requirement()
+    say(f"Installing {req} into this Python ({sys.version.split()[0]}) ...")
+    args = ["install", "--disable-pip-version-check", "--ignore-requires-python", req]
+    try:
+        proc = _pip_cmd(args, timeout)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"could not install PyInstaller: {exc}"
+    refresh()
+    if proc.returncode != 0 or importlib.util.find_spec("PyInstaller") is None:
+        tail = "\n".join((proc.stdout or "").strip().splitlines()[-5:])
+        return f"could not install PyInstaller ({req}):\n{tail}"
+    return None

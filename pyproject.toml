@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyi-doctor"
-version = "2.2.2"
+version = "2.2.3"
 description = "Build PyInstaller apps as portable exe + installer (Windows exe also from Linux/macOS, experimental), then check startup, antivirus risk factors and bundled licenses."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -34,7 +34,9 @@ dependencies = [
     "pyinstaller>=6.0; python_version < '3.13'",
     "pyinstaller>=6.10; python_version == '3.13'",
     "pyinstaller>=6.15; python_version == '3.14'",
-    "pyinstaller>=6.21; python_version >= '3.15'",
+    "pyinstaller>=6.21; python_version == '3.15'",
+    # 3.16+: every PyInstaller release says Requires-Python <3.16, so pip would refuse to install pyi-doctor.
+    # There, pyi-doctor installs PyInstaller itself on first build (pip --ignore-requires-python).
     "pefile>=2023.2.7",
     "tomli>=1.1; python_version < '3.11'",
 ]

@@ -114,7 +114,10 @@ def test_build_command_flags(make_project, tmp_path):
 def test_build_requires_pyinstaller(make_project, monkeypatch):
     from pyi_doctor import ToolNotFoundError
 
+    from pyi_doctor import _env
+
     monkeypatch.setattr(portable, "pyinstaller_available", lambda: False)
+    monkeypatch.setattr(_env, "ensure_pyinstaller", lambda log=None, timeout=0: "could not install PyInstaller")
     with pytest.raises(ToolNotFoundError):
         portable.build(make_project())
 

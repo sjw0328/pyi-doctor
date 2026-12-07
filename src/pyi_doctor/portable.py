@@ -274,7 +274,11 @@ def build(project: Project, *, onefile: bool = False, timeout: Optional[float] =
     :data:`LOCK_RETRIES` more times.
     """
     if not pyinstaller_available():
-        raise ToolNotFoundError("PyInstaller is not installed in this Python environment (pip install pyinstaller)")
+        from ._env import ensure_pyinstaller
+
+        problem = ensure_pyinstaller(print)
+        if problem:
+            raise ToolNotFoundError(problem)
     project.check_files()
     mode = "onefile" if onefile else "onedir"
     base = project.work_path

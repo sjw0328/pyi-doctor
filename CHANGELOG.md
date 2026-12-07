@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.3 - 2026-12-07
+
+Python 3.16
+
+- Fixed: `pip install pyi-doctor` failed on Python 3.16 (prereleases). Every PyInstaller release declares `Requires-Python <3.16`, so pip could not resolve the PyInstaller dependency. On 3.16+ PyInstaller is no longer a package dependency; `build` (and the cross build) installs it on first use with `pip install --ignore-requires-python`. Library: `pyi_doctor._env.ensure_pyinstaller()`.
+- The cross build downloads the PyInstaller Windows wheel with `--ignore-requires-python` (it failed on 3.16 for the same reason).
+- When this Python has no pip (virtual environments made by uv), pip is added with `ensurepip` instead of stopping. Library: `pyi_doctor._env.ensure_pip()`.
+- `check`: a missing PyInstaller is a warning (the build installs it), no longer a failure.
+- Checked with Python 3.16.0a2 on Linux: install with pip, full test suite, native build and cross build.
+
 ## 2.2.2 - 2026-12-06
 
 Start test that looked like a crash
