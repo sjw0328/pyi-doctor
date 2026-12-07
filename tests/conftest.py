@@ -30,3 +30,9 @@ def _full_output(monkeypatch):
 
     for k in AGENT_ENV_VARS + ("PYI_DOCTOR_BRIEF",):
         monkeypatch.delenv(k, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_python_switch(monkeypatch):
+    """Builds in tests use the running Python (3.16 runs would otherwise switch to 3.14)."""
+    monkeypatch.setenv("PYI_DOCTOR_NO_PYTHON_SWITCH", "1")

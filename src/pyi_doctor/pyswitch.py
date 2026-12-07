@@ -302,3 +302,124 @@ def strip_python_arg(argv: Sequence[str]) -> List[str]:
             continue
         out.append(a)
     return out
+
+
+# --------------------------------------------------------------------------- automatic switch
+NO_SWITCH_ENV = "PYI_DOCTOR_NO_PYTHON_SWITCH"
+FALLBACK_ENV = "PYI_DOCTOR_FALLBACK_PYTHON"
+DEFAULT_FALLBACK = "3.14"  # newest-but-one minor: PyInstaller supports it and most packages ship wheels for it
+_REPORT_MARK = "\x1epyi-doctor-report "
+
+
+def newest_supported() -> tuple:
+    """Newest ``(major, minor)`` the installed PyInstaller declares support for (``Requires-Python <3.16`` -> 3.15)."""
+    try:
+        from importlib.metadata import metadata
+
+        spec = metadata("pyinstaller").get("Requires-Python") or ""
+        m = re.search(r"<\s*3\.(\d+)", spec)
+        if m:
+            return (3, int(m.group(1)) - 1)
+    except Exception:  # noqa: BLE001 - not installed or no metadata
+        pass
+    return (3, 15)
+
+
+def auto_version() -> Optional[str]:
+    """Python version to build with instead of this one, or None.
+
+    When this Python is newer than every PyInstaller release (3.16 and later, prereleases included), builds
+    switch to :data:`DEFAULT_FALLBACK` (``PYI_DOCTOR_FALLBACK_PYTHON`` sets another). ``PYI_DOCTOR_NO_PYTHON_SWITCH=1``
+    or ``build --no-python-switch`` keeps this Python.
+    """
+    if os.environ.get(SWITCHED_ENV) or os.environ.get(NO_SWITCH_ENV, "").strip() not in ("", "0"):
+        return None
+    if sys.version_info[:2] <= newest_supported():
+        return None
+    version = parse_version(os.environ.get(FALLBACK_ENV) or DEFAULT_FALLBACK)
+    return None if is_running(version) else version
+
+
+def switch_note(version: str) -> str:
+    return (f"Python {running_version()} is newer than every PyInstaller release; building with Python {version} "
+            f"instead (the exe contains Python {version}). Keep this Python: --no-python-switch")
+
+
+def build_all_with(version: str, project, kwargs: dict, *, cache: Optional[Path] = None,
+                   log: Optional[Logger] = None):
+    """:func:`pyi_doctor.pipeline.build_all` run by Python ``version``; returns the :class:`~pyi_doctor.report.Report`."""
+    import dataclasses
+    import json
+
+    from .report import Report
+
+    say = log or (lambda m: None)
+    target = kwargs.get("target") or "native"
+    packages: List[str] = []
+    files: List[Path] = []
+    if target != "win":
+        packages = list(dict.fromkeys(list(project.requirements or []) + app_packages(project)))
+        req_txt = Path(project.root) / "requirements.txt"
+        if req_txt.is_file():
+            files.append(req_txt)
+    py = prepare_env(version, packages=packages, requirement_files=files, cache=cache, log=say)
+    data = {f.name: getattr(project, f.name) for f in dataclasses.fields(project)}
+    kw = {k: v for k, v in kwargs.items() if k not in ("log", "switch_python")}
+    if kw.get("sign") is not None:
+        kw["sign"] = dataclasses.asdict(kw["sign"])
+    payload = json.dumps({"project": data, "kwargs": kw}, default=str)
+    env = dict(os.environ)
+    pkg_root = str(Path(__file__).resolve().parent.parent)
+    env["PYTHONPATH"] = pkg_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env[SWITCHED_ENV] = version
+    env["PYTHONIOENCODING"] = "utf-8"
+    say(f"Building with Python {version} ({py})")
+    proc = subprocess.Popen([py, "-m", "pyi_doctor.pyswitch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    assert proc.stdin is not None and proc.stdout is not None
+    proc.stdin.write(payload)
+    proc.stdin.close()
+    report = None
+    tail_lines: List[str] = []
+    for line in proc.stdout:
+        line = line.rstrip("\n")
+        if line.startswith(_REPORT_MARK):
+            try:
+                report = Report.from_dict(json.loads(line[len(_REPORT_MARK):]))
+            except (ValueError, TypeError):
+                report = None
+            continue
+        tail_lines = (tail_lines + [line])[-20:]
+        say(line)
+    proc.wait()
+    if report is None:
+        raise BuildError(f"build with Python {version} failed (exit code {proc.returncode})", "\n".join(tail_lines))
+    return report
+
+
+def _child_main() -> int:
+    """Child side of :func:`build_all_with`: read the job from stdin, print the log, then the report."""
+    import json
+
+    from .config import Project
+    from .pipeline import build_all
+
+    job = json.loads(sys.stdin.read())
+    pdata = dict(job["project"])
+    detected = pdata.pop("detected", None)
+    project = Project.from_dict(pdata, root=pdata.get("root", "."))
+    if detected:
+        project.detected = list(detected)
+    kw = dict(job["kwargs"])
+    if kw.get("sign"):
+        from .signing import SignConfig
+
+        kw["sign"] = SignConfig(**kw["sign"])
+    report = build_all(project, log=lambda m: print(m, flush=True), switch_python=False, **kw)
+    print(_REPORT_MARK + json.dumps(report.to_dict(), default=str, ensure_ascii=False), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_child_main())

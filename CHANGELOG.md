@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.0 - 2026-12-07
+
+Python 3.16 and later: build with 3.14
+
+- On a Python newer than every PyInstaller release (3.16 and later, prereleases included), `build` now builds with Python 3.14: it is found on the computer or downloaded with uv, a build environment with PyInstaller and the app's packages is made in the cache, and the exe contains Python 3.14. Most packages ship wheels for 3.14, which 3.16 prereleases often lack. Applies to the CLI, the window (both tabs), the MCP server and `build_all()`, native and cross builds.
+- Keep the running Python: `build --no-python-switch`, `build_all(..., switch_python=False)` or `PYI_DOCTOR_NO_PYTHON_SWITCH=1`. Another version: `build --python 3.13` or `PYI_DOCTOR_FALLBACK_PYTHON=3.13`.
+- The newest supported version is read from the installed PyInstaller's `Requires-Python`; when a PyInstaller release supports 3.16, 3.16 builds with itself again.
+- Library: `pyi_doctor.pyswitch.auto_version()`, `build_all_with()`, `Report.from_dict()`.
+- Checked with Python 3.16.0a2 on Linux: CLI build (the app's `requests` installed into the 3.14 environment, exe ran on 3.14), `build_all()` (window path), `--no-python-switch`, and the Windows cross build (exe with `python314.dll`).
+
 ## 2.2.3 - 2026-12-07
 
 Python 3.16

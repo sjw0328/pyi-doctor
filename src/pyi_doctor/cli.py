@@ -88,10 +88,17 @@ def cmd_build(args: argparse.Namespace) -> int:
     brief = _brief(args)
     as_json = args.json
     project = _load_project(args, quiet=args.quiet or as_json, brief=brief)
-    if getattr(args, "python", None):
+    auto = None
+    if not getattr(args, "python", None) and not getattr(args, "no_python_switch", False):
         from . import pyswitch
 
-        version = pyswitch.parse_version(args.python)
+        auto = pyswitch.auto_version()
+        if auto and not as_json:
+            print(pyswitch.switch_note(auto), file=sys.stderr)
+    if getattr(args, "python", None) or auto:
+        from . import pyswitch
+
+        version = auto or pyswitch.parse_version(args.python)
         if not pyswitch.is_running(version):
             raw = list(getattr(args, "raw_argv", None) or ["build"])
             rest = raw[raw.index("build") + 1:] if "build" in raw else raw
@@ -134,6 +141,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         inno_download=False if args.no_inno_download else None,
         sign=_sign_config(args) if args.sign else None,
         virustotal=args.virustotal,
+        switch_python=False,  # decided above (auto switch or --no-python-switch)
     )
     applied = []
     if args.fix:
@@ -503,6 +511,8 @@ def make_parser() -> argparse.ArgumentParser:
     b.add_argument("--python-version", metavar="X.Y.Z",
                    help="--target win: embeddable Python release to use (must match this Python's X.Y)")
     b.add_argument("--open", action="store_true", help="open the release folder when done")
+    b.add_argument("--no-python-switch", action="store_true",
+                   help="on Python 3.16+ (newer than PyInstaller) build with this Python instead of 3.14")
     b.add_argument("--no-check", action="store_true", help="skip the quick checks before building")
     b.add_argument("--fix", action="store_true",
                    help="when the start test reports a module or bundled file that can be added automatically, "

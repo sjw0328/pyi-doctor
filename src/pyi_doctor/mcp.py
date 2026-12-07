@@ -66,7 +66,8 @@ TOOLS = [
             "requirements": {"type": "array", "items": _S,
                              "description": "target win: requirement strings or '-r file.txt'"},
             "python": {**_S, "description": "build with this Python version, e.g. '3.14' or '3.16.0a2' "
-                                            "(installed or downloaded with uv; the exe gets this version)"}}},
+                                            "(installed or downloaded with uv; the exe gets this version). Default: this Python, or 3.14 "
+                                            "when this Python is newer than every PyInstaller release (3.16+)"}}},
     },
     {
         "name": "diagnose",
@@ -158,11 +159,17 @@ def tool_build(args: Dict[str, Any]) -> Dict[str, Any]:
         version = pyswitch.parse_version(args["python"])
         if not pyswitch.is_running(version):
             return _build_other_python(version, project, args, target)
+    else:
+        from . import pyswitch
+
+        auto = pyswitch.auto_version()
+        if auto:
+            return _build_other_python(auto, project, args, target)
     failed = [c.to_dict() for c in preflight.run_checks(project, target=target) if c.status == "failed"]
     if failed:
         return {"ok": False, "stopped": "check", "problems": failed}
     kwargs = dict(target=target, onefile=True if args.get("onefile") else None,
-                  installer=args.get("installer", True), defender=args.get("defender", True),
+                  installer=args.get("installer", True), defender=args.get("defender", True), switch_python=False,
                   requirements=(list(project.requirements) + list(args["requirements"])) if args.get("requirements") else None)
     applied = []
     if args.get("fix"):

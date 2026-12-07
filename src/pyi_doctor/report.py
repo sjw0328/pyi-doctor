@@ -51,6 +51,14 @@ class Report:
                 return s
         return None
 
+    @classmethod
+    def from_dict(cls, data: dict) -> "Report":
+        """Inverse of :meth:`to_dict` (the ``ok`` key is computed, not stored)."""
+        steps = [Step(**{k: v for k, v in s.items() if k in ("name", "status", "message", "seconds", "data")})
+                 for s in data.get("steps") or []]
+        return cls(project=dict(data.get("project") or {}), steps=steps, artifacts=list(data.get("artifacts") or []),
+                   environment=dict(data.get("environment") or {}), created=data.get("created") or "")
+
     def to_dict(self) -> dict:
         d = asdict(self)
         d["ok"] = self.ok

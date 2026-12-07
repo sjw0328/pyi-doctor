@@ -85,6 +85,7 @@ def build_all(
     sign=None,
     virustotal: Optional[str] = None,
     log: Optional[Logger] = None,
+    switch_python: bool = True,
 ) -> Report:
     """Run every step and return a :class:`Report` (also written to ``<output>/release``).
 
@@ -97,6 +98,9 @@ def build_all(
     (before the installer is compiled) and the installer (experimental).
     ``virustotal``: ``"lookup"`` checks the release files' hashes on VirusTotal,
     ``"upload"`` also sends unknown files (shared with VirusTotal partners).
+    ``switch_python``: on a Python newer than every PyInstaller release (3.16+), build with Python 3.14
+    instead (downloaded with uv when needed; see :func:`pyi_doctor.pyswitch.auto_version`). ``False`` keeps
+    this Python.
     """
     if virustotal not in (None, "lookup", "upload"):
         raise PyiDoctorError(f"unknown virustotal mode {virustotal!r}; use 'lookup' or 'upload'")
@@ -105,6 +109,18 @@ def build_all(
     say: Logger = log or (lambda msg: None)
     if target not in (None, "native", "win"):
         raise PyiDoctorError(f"unknown target {target!r}; use 'native' or 'win'")
+    if switch_python:
+        from . import pyswitch
+
+        switch_to = pyswitch.auto_version()
+        if switch_to:
+            say(pyswitch.switch_note(switch_to))
+            kwargs = dict(onefile=onefile, installer=installer, smoke_test=smoke_test, diagnose=diagnose,
+                          defender=defender, licenses=licenses, sbom_file=sbom_file, release_dir=release_dir,
+                          github_tag=github_tag, github_repo=github_repo, target=target, requirements=requirements,
+                          python_version=python_version, inno_download=inno_download, sign=sign,
+                          virustotal=virustotal)
+            return pyswitch.build_all_with(switch_to, project, kwargs, log=say)
     cross = target == "win" and sys.platform != "win32"
     report = Report(project=_project_dict(project))
     if cross:

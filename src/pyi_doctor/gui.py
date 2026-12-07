@@ -760,11 +760,16 @@ class App:  # pragma: no cover - needs a display; logic is tested through the fu
                 if failed:
                     self.events.put(("easy_result", (easy.failed_checks_view(failed, lang), None)))
                     return
-                miss = easy.missing_imports(project)
+                from . import pyswitch
+
+                switching = pyswitch.auto_version()
+                if switching:
+                    self.events.put(("log", pyswitch.switch_note(switching)))
+                miss = [] if switching else easy.missing_imports(project)
                 if miss:
                     self.events.put(("easy_result", (easy.missing_view(miss, lang), None)))
                     return
-                opt = easy.missing_optional(project)
+                opt = [] if switching else easy.missing_optional(project)
                 key = (str(project.entry_path), tuple(opt))
                 if opt and getattr(self, "_easy_optional_ok", None) != key:
                     self._easy_optional_ok = key  # pressing build again builds without them
