@@ -5,7 +5,7 @@
 [![Downloads](https://static.pepy.tech/badge/pyi-doctor)](https://pepy.tech/project/pyi-doctor)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[한국어 문서 (Korean)](README.ko.md)
+[한국어 문서 (Korean)](README.ko.md) · [API reference](https://sjw0328.github.io/pyi-doctor/)
 
 **Your PyInstaller exe works on your PC, then Windows Defender calls it a trojan on someone else's. pyi-doctor checks why.**
 
