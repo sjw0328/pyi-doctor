@@ -1,0 +1,62 @@
+{
+  "$schema": "https://fundingjson.org/schema/v1.1.1.json",
+  "version": "v1.1.1",
+  "entity": {
+    "type": "individual",
+    "role": "owner",
+    "name": "Juwon Seo",
+    "email": "seodes105@gmail.com",
+    "description": "Independent Python developer in South Korea. Maintains pyi-doctor, an open source library for building PyInstaller apps and checking common distribution problems.",
+    "webpageUrl": {
+      "url": "https://github.com/sjw0328"
+    }
+  },
+  "projects": [
+    {
+      "guid": "pyi-doctor",
+      "name": "pyi-doctor",
+      "description": "Python library and CLI that builds PyInstaller apps into a portable exe and an installer, test-starts the build, and lists antivirus false-positive risk factors (bootloader, UPX, missing version resource, no signature). Includes an MCP server.",
+      "webpageUrl": {
+        "url": "https://github.com/sjw0328/pyi-doctor"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/sjw0328/pyi-doctor"
+      },
+      "licenses": [
+        "spdx:MIT"
+      ],
+      "tags": [
+        "python",
+        "pyinstaller",
+        "packaging",
+        "windows",
+        "antivirus",
+        "developer-tools"
+      ]
+    }
+  ],
+  "funding": {
+    "channels": [
+      {
+        "guid": "email",
+        "type": "other",
+        "address": "seodes105@gmail.com",
+        "description": "Contact by email to arrange a transfer."
+      }
+    ],
+    "plans": [
+      {
+        "guid": "any-amount",
+        "status": "active",
+        "name": "Support pyi-doctor",
+        "description": "One-time support of any amount.",
+        "amount": 0,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": [
+          "email"
+        ]
+      }
+    ]
+  }
+}
