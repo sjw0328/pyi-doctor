@@ -1,5 +1,7 @@
 # pyi-doctor
 
+<!-- mcp-name: io.github.sjw0328/pyi-doctor -->
+
 [![PyPI](https://img.shields.io/pypi/v/pyi-doctor)](https://pypi.org/project/pyi-doctor/)
 [![Python](https://img.shields.io/pypi/pyversions/pyi-doctor)](https://pypi.org/project/pyi-doctor/)
 [![Downloads](https://static.pepy.tech/badge/pyi-doctor)](https://pepy.tech/project/pyi-doctor)
