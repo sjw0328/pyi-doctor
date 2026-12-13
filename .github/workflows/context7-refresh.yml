@@ -1,0 +1,23 @@
+name: Context7 refresh
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refresh Context7 docs
+        env:
+          CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
+        run: |
+          if [ -z "$CONTEXT7_API_KEY" ]; then
+            echo "CONTEXT7_API_KEY secret is not set; skipping."
+            exit 0
+          fi
+          curl -sS --fail-with-body -X POST "https://context7.com/api/v1/refresh" \
+            -H "Authorization: Bearer $CONTEXT7_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"libraryName": "/sjw0328/pyi-doctor"}'
