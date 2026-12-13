@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.1 - 2026-12-13
+
+Docs and listings, no change to how builds work
+
+- API reference published at https://sjw0328.github.io/pyi-doctor/ (rebuilt on each push to main).
+- The MCP server is listed in the official MCP Registry as `io.github.sjw0328/pyi-doctor` (`uvx pyi-doctor mcp`).
+- PyPI: more keywords; the Documentation link points to the API reference.
+
 ## 2.3.0 - 2026-12-07
 
 Python 3.16 and later: build with 3.14
