@@ -11,7 +11,7 @@ requires-python = ">=3.9"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Juwon Seo (서주원, OMEGA SYSTEMS)", email = "seodes105@gmail.com" }]
-keywords = ["pyinstaller", "installer", "inno-setup", "antivirus", "false-positive", "sbom", "windows", "packaging", "cross-compile", "exe"]
+keywords = ["pyinstaller", "installer", "inno-setup", "antivirus", "false-positive", "windows-defender", "virustotal", "smoke-test", "sbom", "windows", "packaging", "cross-compile", "exe", "mcp"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
@@ -49,7 +49,7 @@ Homepage = "https://github.com/sjw0328/pyi-doctor"
 Issues = "https://github.com/sjw0328/pyi-doctor/issues"
 Source = "https://github.com/sjw0328/pyi-doctor"
 Changelog = "https://github.com/sjw0328/pyi-doctor/blob/main/CHANGELOG.md"
-Documentation = "https://github.com/sjw0328/pyi-doctor#readme"
+Documentation = "https://sjw0328.github.io/pyi-doctor/"
 Author = "https://github.com/sjw0328"
 
 [project.scripts]

@@ -5,7 +5,7 @@
 [![Downloads](https://static.pepy.tech/badge/pyi-doctor)](https://pepy.tech/project/pyi-doctor)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[English](README.md)
+[English](README.md) · [API 문서](https://sjw0328.github.io/pyi-doctor/)
 
 **내 PC에서는 잘 되던 PyInstaller exe가 다른 PC에서는 트로이목마로 잡힐 때, 왜 그런지 확인하는 도구입니다.**
 
