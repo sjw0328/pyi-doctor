@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.2 - 2026-12-13
+
+Listing fix, no change to how builds work
+
+- MCP Registry: `server.json` description shortened to the registry's 100-character limit, so the listing publishes.
+
 ## 2.3.1 - 2026-12-13
 
 Docs and listings, no change to how builds work
