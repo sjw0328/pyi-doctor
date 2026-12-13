@@ -51,7 +51,7 @@
         "name": "Support pyi-doctor",
         "description": "One-time support of any amount.",
         "amount": 0,
-        "currency": "USD",
+        "currency": "KRW",
         "frequency": "one-time",
         "channels": [
           "email"
