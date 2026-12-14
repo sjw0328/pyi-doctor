@@ -6,6 +6,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/pyi-doctor)](https://pypi.org/project/pyi-doctor/)
 [![Downloads](https://static.pepy.tech/badge/pyi-doctor)](https://pepy.tech/project/pyi-doctor)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![MCP server on Glama](https://img.shields.io/badge/MCP%20server-Glama-blue)](https://glama.ai/mcp/servers/sjw0328/pyi-doctor)
 
 [한국어 문서 (Korean)](README.ko.md) · [API reference](https://sjw0328.github.io/pyi-doctor/)
 
