@@ -1,13 +1,28 @@
-# pyi-doctor
+<img src="https://raw.githubusercontent.com/sjw0328/pyi-doctor/main/docs/banner.svg" width="100%" alt="pyi-doctor. Python script to Windows app.">
 
-[![PyPI](https://img.shields.io/pypi/v/pyi-doctor)](https://pypi.org/project/pyi-doctor/)
-[![Python](https://img.shields.io/pypi/pyversions/pyi-doctor)](https://pypi.org/project/pyi-doctor/)
-[![Downloads](https://static.pepy.tech/badge/pyi-doctor)](https://pepy.tech/project/pyi-doctor)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-
-[English](README.md) · [API 문서](https://sjw0328.github.io/pyi-doctor/)
+<div align="center">
 
 **내 PC에서는 잘 되던 PyInstaller exe가 다른 PC에서는 트로이목마로 잡힐 때, 왜 그런지 확인하는 도구입니다.**
+
+만든 사람 [Juwon Seo (서주원)](https://github.com/sjw0328) · [API 문서](https://sjw0328.github.io/pyi-doctor/) · [English](https://github.com/sjw0328/pyi-doctor/blob/main/README.md) · [Changelog](https://github.com/sjw0328/pyi-doctor/blob/main/CHANGELOG.md)
+
+[![PyPI](https://img.shields.io/pypi/v/pyi-doctor?style=flat-square&color=111111)](https://pypi.org/project/pyi-doctor/)
+[![Python](https://img.shields.io/pypi/pyversions/pyi-doctor?style=flat-square&color=111111)](https://pypi.org/project/pyi-doctor/)
+[![Downloads](https://static.pepy.tech/personalized-badge/pyi-doctor?period=total&units=INTERNATIONAL_SYSTEM&left_color=GREY&right_color=BLACK&left_text=downloads)](https://pepy.tech/projects/pyi-doctor)
+[![License: MIT](https://img.shields.io/badge/License-MIT-111111?style=flat-square)](https://github.com/sjw0328/pyi-doctor/blob/main/LICENSE)
+[![MCP server](https://img.shields.io/badge/MCP%20server-Glama-111111?style=flat-square)](https://glama.ai/mcp/servers/sjw0328/pyi-doctor)
+
+</div>
+
+<table>
+<tr>
+<td width="200" align="center"><h3>12K+</h3>PyPI 다운로드</td>
+<td width="200" align="center"><h3>3.9–3.15</h3>파이썬</td>
+<td width="200" align="center"><h3>1번</h3>호출로 전체 과정</td>
+<td width="200" align="center"><h3>8개</h3>MCP 도구</td>
+<td width="200" align="center"><h3>MIT</h3>라이선스</td>
+</tr>
+</table>
 
 ```bash
 pip install pyi-doctor
@@ -55,20 +70,24 @@ PyInstaller 앱이 Windows Defender에 걸린다는 공개 제보에 pyi-doctor 
 
 ## 하는 일
 
-| 단계 | 내용 |
-|---|---|
-| 포터블 빌드 | PyInstaller **onedir** 빌드(기본). `--noupx`, Windows 버전 정보, 아이콘 적용. **onefile** 빌드 선택 가능 |
-| 설치 프로그램 | Inno Setup 스크립트 생성(업그레이드용 고정 AppId, 기본 사용자별 설치, 시작 메뉴·선택형 바탕화면 바로가기, 제거 프로그램, 한/영 등 다국어) 후 컴파일. 윈도우에 Inno Setup이 없으면 고정 버전을 캐시에 먼저 내려받음(요구 사항 참고) |
-| 스모크 테스트 | 빌드 결과를 임시 폴더로 복사하고 파이썬 관련 환경 변수·경로를 뺀 상태로 실행. 누락 모듈·데이터 파일·DLL 오류를 찾아 힌트 제시. Windows에서는 앱을 최소화한 채(포커스 없이) 켜고(`pyi-doctor smoke --show`로 보이게 실행), `smoke_timeout`초 뒤에도 실행 중이면 테스트가 일부러 끄고 통과로 봅니다. 빌드 중에 창이 켜졌다 꺼지는 것은 이 테스트이며 튕긴 것이 아닙니다 |
-| 자동 수정 | `--fix`: 빠졌다고 나온 모듈이 빌드 환경에 설치돼 있으면 `hidden_imports`에, 빠진 번들 파일이 프로젝트 폴더에 있으면 `add_data`에, DLL이 빠진 패키지는 `collect_all`에 넣고 다시 빌드(최대 4번). `--write`는 추가한 값을 `pyproject.toml`에 저장 |
-| 네이티브 라이브러리 | 앱이 불러오는 패키지가 실행 중에 자기 폴더의 DLL을 직접 불러오고 PyInstaller 훅이 없으면(예: `mediapipe`) 자동으로 통째로 넣습니다(`--collect-all`). 빌드 뒤에도 빠진 라이브러리가 있으면 알려 줍니다(휴리스틱). |
-| multiprocessing | 모든 빌드에 작은 런타임 훅을 넣어, `multiprocessing` 자식 프로세스(라이브러리가 만든 것 포함)가 앱을 다시 띄우지 않고 맡은 작업만 하게 합니다. 앱에 `freeze_support()`가 없어도 됩니다. |
-| 백신 오탐 진단 | PE 파일을 순수 파이썬으로 읽어 흔히 거론되는 위험 요인(UPX, onefile, 버전 정보 없음, 서명 없음, 기본 부트로더, 쓰기+실행 섹션, 악성 도구에도 흔한 모듈(키보드 후킹, 브라우저 쿠키 접근, 화면 캡처), 기본 아이콘)을 점수화. Windows에서는 로컬 Microsoft Defender 명령줄 검사(치료 없이) 가능 |
-| 번들 확인 | 어떤 OS에서 만든 PyInstaller exe든 실행하지 않고 안의 아카이브를 읽어 Python 버전, 진입 스크립트, 포함된 모듈·바이너리·데이터 파일, 큰 항목을 보여 줌. `compare`는 두 빌드의 차이를 보여 줌 |
-| 라이선스·SBOM | PyInstaller TOC 파일에서 포함된 모듈을 찾아 설치된 패키지와 연결하고 `THIRD_PARTY_LICENSES.txt`(exe 옆과 설치 프로그램에도 포함)와 CycloneDX SBOM 작성 |
-| 서명 (선택, 실험 기능) | `--sign`: 설치 프로그램을 만들기 전에 exe에, 그 뒤 설치 프로그램에 서명. Windows는 `signtool`(.pfx, 인증서 저장소, Azure Artifact Signing), 리눅스·맥은 `osslsigncode`(.pfx). 인증서는 사용자가 준비 |
-| VirusTotal (선택) | `scan` / `--virustotal lookup`: SHA-256 해시로 조회해 어떤 엔진이 탐지했는지와 엔진별 오탐 신고처를 보여 줌. `--upload`는 VirusTotal이 모르는 파일을 업로드 |
-| 릴리스 정리 | 파일 수집, `SHA256SUMS.txt`, 리포트, 오탐 신고 문안 작성. 선택 시 GitHub CLI(`gh`)로 GitHub Release에 업로드 |
+<table>
+<tr>
+<th width="300" align="left">단계</th>
+<th width="700" align="left">내용</th>
+</tr>
+<tr><td>포터블 빌드</td><td>PyInstaller <b>onedir</b> 빌드(기본). <code>--noupx</code>, Windows 버전 정보, 아이콘 적용. <b>onefile</b> 빌드 선택 가능</td></tr>
+<tr><td>설치 프로그램</td><td>Inno Setup 스크립트 생성(업그레이드용 고정 AppId, 기본 사용자별 설치, 시작 메뉴·선택형 바탕화면 바로가기, 제거 프로그램, 한/영 등 다국어) 후 컴파일. 윈도우에 Inno Setup이 없으면 고정 버전을 캐시에 먼저 내려받음(요구 사항 참고)</td></tr>
+<tr><td>스모크 테스트</td><td>빌드 결과를 임시 폴더로 복사하고 파이썬 관련 환경 변수·경로를 뺀 상태로 실행. 누락 모듈·데이터 파일·DLL 오류를 찾아 힌트 제시. Windows에서는 앱을 최소화한 채(포커스 없이) 켜고(<code>pyi-doctor smoke --show</code>로 보이게 실행), <code>smoke_timeout</code>초 뒤에도 실행 중이면 테스트가 일부러 끄고 통과로 봅니다. 빌드 중에 창이 켜졌다 꺼지는 것은 이 테스트이며 튕긴 것이 아닙니다</td></tr>
+<tr><td>자동 수정</td><td><code>--fix</code>: 빠졌다고 나온 모듈이 빌드 환경에 설치돼 있으면 <code>hidden_imports</code>에, 빠진 번들 파일이 프로젝트 폴더에 있으면 <code>add_data</code>에, DLL이 빠진 패키지는 <code>collect_all</code>에 넣고 다시 빌드(최대 4번). <code>--write</code>는 추가한 값을 <code>pyproject.toml</code>에 저장</td></tr>
+<tr><td>네이티브 라이브러리</td><td>앱이 불러오는 패키지가 실행 중에 자기 폴더의 DLL을 직접 불러오고 PyInstaller 훅이 없으면(예: <code>mediapipe</code>) 자동으로 통째로 넣습니다(<code>--collect-all</code>). 빌드 뒤에도 빠진 라이브러리가 있으면 알려 줍니다(휴리스틱).</td></tr>
+<tr><td>multiprocessing</td><td>모든 빌드에 작은 런타임 훅을 넣어, <code>multiprocessing</code> 자식 프로세스(라이브러리가 만든 것 포함)가 앱을 다시 띄우지 않고 맡은 작업만 하게 합니다. 앱에 <code>freeze_support()</code>가 없어도 됩니다.</td></tr>
+<tr><td>백신 오탐 진단</td><td>PE 파일을 순수 파이썬으로 읽어 흔히 거론되는 위험 요인(UPX, onefile, 버전 정보 없음, 서명 없음, 기본 부트로더, 쓰기+실행 섹션, 악성 도구에도 흔한 모듈(키보드 후킹, 브라우저 쿠키 접근, 화면 캡처), 기본 아이콘)을 점수화. Windows에서는 로컬 Microsoft Defender 명령줄 검사(치료 없이) 가능</td></tr>
+<tr><td>번들 확인</td><td>어떤 OS에서 만든 PyInstaller exe든 실행하지 않고 안의 아카이브를 읽어 Python 버전, 진입 스크립트, 포함된 모듈·바이너리·데이터 파일, 큰 항목을 보여 줌. <code>compare</code>는 두 빌드의 차이를 보여 줌</td></tr>
+<tr><td>라이선스·SBOM</td><td>PyInstaller TOC 파일에서 포함된 모듈을 찾아 설치된 패키지와 연결하고 <code>THIRD_PARTY_LICENSES.txt</code>(exe 옆과 설치 프로그램에도 포함)와 CycloneDX SBOM 작성</td></tr>
+<tr><td>서명 (선택, 실험 기능)</td><td><code>--sign</code>: 설치 프로그램을 만들기 전에 exe에, 그 뒤 설치 프로그램에 서명. Windows는 <code>signtool</code>(.pfx, 인증서 저장소, Azure Artifact Signing), 리눅스·맥은 <code>osslsigncode</code>(.pfx). 인증서는 사용자가 준비</td></tr>
+<tr><td>VirusTotal (선택)</td><td><code>scan</code> / <code>--virustotal lookup</code>: SHA-256 해시로 조회해 어떤 엔진이 탐지했는지와 엔진별 오탐 신고처를 보여 줌. <code>--upload</code>는 VirusTotal이 모르는 파일을 업로드</td></tr>
+<tr><td>릴리스 정리</td><td>파일 수집, <code>SHA256SUMS.txt</code>, 리포트, 오탐 신고 문안 작성. 선택 시 GitHub CLI(<code>gh</code>)로 GitHub Release에 업로드</td></tr>
+</table>
 
 onedir 빌드만 필수이고, 나머지 단계는 각자 상태를 기록하므로 도구 하나가 없어도(예: Inno Setup) 나머지는 계속 진행됩니다.
 
@@ -78,19 +97,31 @@ onedir 빌드만 필수이고, 나머지 단계는 각자 상태를 기록하므
 pip install pyi-doctor
 ```
 
+요구 사항: Python 3.9~3.15. 설치 프로그램 단계는 Windows와 Inno Setup이 필요하며, 없으면 `build`가 공식 GitHub 릴리스에서 내려받습니다(`--no-inno-download`로 끔). Inno Setup은 자체 라이선스를 따릅니다.
+
+<details>
+<summary><b>요구 사항 자세히</b></summary>
+<br>
+
 요구 사항: Python 3.9~3.15, PyInstaller 6+(의존성으로 설치. 최소 버전은 파이썬에 따라 3.13은 6.10, 3.14는 6.15, 3.15는 6.21). Python 3.16 프리릴리스(3.16.0a2로 확인)는 PyInstaller의 `Requires-Python` 제한으로 pip가 설치를 거부합니다. 그래서 3.16에서는 `pip install pyi-doctor`가 PyInstaller 없이 설치되고, 첫 빌드 때 `pip install --ignore-requires-python`으로 자동 설치합니다(pip가 없으면 `ensurepip`로 추가). 3.16 이상에서는 `build`가 기본으로 Python 3.14로 빌드합니다(필요하면 uv로 내려받으며, exe에는 3.14가 들어갑니다). 지금 파이썬을 그대로 쓰려면 `--no-python-switch`를 붙이세요. `pyi-doctor check`가 경고로 알리며, 프리릴리스 파이썬으로 만든 빌드는 배포용으로 권장하지 않습니다. 설치 프로그램 단계는 Windows와 [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 이상이 필요합니다. Inno Setup은 동봉하지 않습니다. 설치된 사본(`PYI_DOCTOR_ISCC`, `PATH`, Inno Setup 6/7 기본 폴더)을 찾지 못하면 `build`가 공식 [jrsoftware/issrc GitHub 릴리스](https://github.com/jrsoftware/issrc/releases)에서 Inno Setup 7.1.1 설치 파일을 내려받아 pyi-doctor에 고정된 SHA-256 값과 비교한 뒤, 포터블·현재 사용자 모드(`/VERYSILENT /CURRENTUSER /PORTABLE=1`)로 pyi-doctor 캐시(`~/.cache/pyi-doctor/inno-setup`, 또는 `PYI_DOCTOR_CACHE`)에 풉니다. github.com 접속과 약 15MB가 필요하며 관리자 권한은 요청하지 않습니다. `--no-inno-download`, `build_all(..., inno_download=False)`, `PYI_DOCTOR_NO_INNO_DOWNLOAD=1`로 끌 수 있습니다. Inno Setup은 자체 라이선스를 따르는 제3자 소프트웨어이므로, 사용 전에 약관(다운로드 페이지의 [상업적 사용 안내](https://jrsoftware.org/isdl.php) 포함)을 확인하세요. GitHub 업로드는 [GitHub CLI](https://cli.github.com/)가 필요합니다.
+
+</details>
 
 ## 설정 없이 시작하기
 
 첫 빌드에는 설정이 필요하지 않습니다. `[tool.pyi-doctor]` 표가 없으면 프로젝트 폴더를 보고 설정을 추정하고, 추정한 값을 출력합니다.
 
-| 설정 | 추정 근거 |
-|---|---|
-| `entry` | `main.py`, `app.py`, `__main__.py` 등, 또는 `if __name__ == "__main__"`이 있는 스크립트 |
-| `name` | `[project].name`, 스크립트 이름 또는 폴더 이름 |
-| `version` | `[project].version` 또는 스크립트의 `__version__` |
-| `console` | 스크립트(또는 그 스크립트가 불러오는 옆 파일)가 tkinter·customtkinter·PySide/PyQt·wx·pygame·kivy·flet 등을 import하면 `false` |
-| `icon`, `license_file`, `add_data` | 폴더나 `assets/`의 `.ico`, `LICENSE`, `assets/`·`data/`·`resources/` 같은 폴더 |
+<table>
+<tr>
+<th width="300" align="left">설정</th>
+<th width="700" align="left">추정 근거</th>
+</tr>
+<tr><td><code>entry</code></td><td><code>main.py</code>, <code>app.py</code>, <code>__main__.py</code> 등, 또는 <code>if __name__ == "__main__"</code>이 있는 스크립트</td></tr>
+<tr><td><code>name</code></td><td><code>[project].name</code>, 스크립트 이름 또는 폴더 이름</td></tr>
+<tr><td><code>version</code></td><td><code>[project].version</code> 또는 스크립트의 <code>__version__</code></td></tr>
+<tr><td><code>console</code></td><td>스크립트(또는 그 스크립트가 불러오는 옆 파일)가 tkinter·customtkinter·PySide/PyQt·wx·pygame·kivy·flet 등을 import하면 <code>false</code></td></tr>
+<tr><td><code>icon</code>, <code>license_file</code>, <code>add_data</code></td><td>폴더나 <code>assets/</code>의 <code>.ico</code>, <code>LICENSE</code>, <code>assets/</code>·<code>data/</code>·<code>resources/</code> 같은 폴더</td></tr>
+</table>
 
 ```bash
 pyi-doctor check                 # 빌드 전 빠른 점검(수 초)과 고칠 방법
@@ -102,7 +133,11 @@ pyi-doctor init --write          # 추정값 + 새 고정 app_id를 pyproject.to
 
 설정 이름 오타에는 제안이 붙습니다: `unknown setting 'hiden_imports' (did you mean 'hidden_imports'?)`.
 
-## AI 코딩 에이전트용
+## 자세한 사용법
+
+<details>
+<summary><b>AI 코딩 에이전트용</b></summary>
+<br>
 
 `--brief`를 주면 조치가 필요한 내용만 한 줄씩 출력하고, `--json`도 압축됩니다(`diagnose`는 점수·등급·요인 키만, `check`는 문제·경고만). AI 코딩 에이전트 환경(`AI_AGENT`, `CLAUDECODE`, `CURSOR_AGENT`, `CODEX_SANDBOX`, `GEMINI_CLI`, `AIDER_MODEL`)이 감지되면 자동으로 켜지고, `PYI_DOCTOR_BRIEF=1` / `0` 또는 `--brief` / `--no-brief`로 바꿀 수 있습니다.
 
@@ -139,14 +174,23 @@ Claude Code: `claude mcp add pyi-doctor -- pyi-doctor mcp`. 상대 경로는 서
 
 `examples/hello` 기준 측정값입니다(리눅스 x86_64, Python 3.13, PyInstaller 6.22.3, onedir + onefile. 명령 실행 시간만이며 에이전트 자체의 생각 시간은 빠져 있고, 토큰은 약 4글자당 1토큰으로 추정).
 
-| 에이전트 작업 흐름 | 시간 | 에이전트가 읽는 글 |
-|---|---|---|
-| `quickref` + `check` + `build` (짧은 출력) | 13.6초 | 1,854자 (약 460토큰) |
-| README + `check` + `build` (전체 출력) | 같음 | 29,271자 (약 7,300토큰) |
+<table>
+<tr>
+<th width="250" align="left">에이전트 작업 흐름</th>
+<th width="500" align="left">시간</th>
+<th width="250" align="left">에이전트가 읽는 글</th>
+</tr>
+<tr><td><code>quickref</code> + <code>check</code> + <code>build</code> (짧은 출력)</td><td>13.6초</td><td>1,854자 (약 460토큰)</td></tr>
+<tr><td>README + <code>check</code> + <code>build</code> (전체 출력)</td><td>같음</td><td>29,271자 (약 7,300토큰)</td></tr>
+</table>
 
 설정 없는 단일 스크립트의 첫 빌드(`pyi-doctor build`, onedir만)는 5.9초였습니다. 고치고 다시 빌드할 때마다 빌드 한 번이 더해집니다. 시간은 컴퓨터와 앱 크기에 따라 다릅니다.
 
-## VirusTotal과 오탐 신고
+</details>
+
+<details>
+<summary><b>VirusTotal과 오탐 신고</b></summary>
+<br>
 
 ```bash
 export VT_API_KEY=...                       # VirusTotal 계정의 무료 API 키
@@ -157,7 +201,11 @@ pyi-doctor build --virustotal lookup        # 빌드 단계로도 실행; 탐지
 
 `--upload` 없이는 SHA-256 해시만 보냅니다. 방금 빌드한 파일은 보통 VirusTotal에 없으므로 처음 확인할 때는 `--upload`가 필요합니다. **업로드한 파일은 VirusTotal이 협력사와 공유합니다.** 비공개로 두려는 소프트웨어는 올리지 마세요. 공개 API는 분당 4회로 제한됩니다. 결과는 제3자 엔진의 판정이며 시간이 지나면 바뀔 수 있고, 탐지가 없다고 안전하거나 앞으로 탐지되지 않는다는 뜻은 아닙니다. 엔진별 오탐 신고처는 VirusTotal의 연락처 목록에서 가져왔으며, 실제 신고는 사용자가 합니다. `--fail-on-detection`을 주면 탐지가 있을 때 종료 코드 1(CI용).
 
-## 서명 (실험 기능)
+</details>
+
+<details>
+<summary><b>서명 (실험 기능)</b></summary>
+<br>
 
 ```bash
 export PYI_DOCTOR_SIGN_PASSWORD=...                     # .pfx 비밀번호 (명령줄 옵션으로는 받지 않음)
@@ -169,7 +217,11 @@ pyi-doctor sign MyApp.exe --sign-pfx cert.pfx           # 이미 있는 파일�
 
 같은 설정을 `PYI_DOCTOR_SIGN_PFX`, `PYI_DOCTOR_SIGN_THUMBPRINT`, `PYI_DOCTOR_SIGN_DLIB`, `PYI_DOCTOR_SIGN_METADATA`, `PYI_DOCTOR_SIGN_TIMESTAMP`(기본 `http://timestamp.digicert.com`, `none`이면 타임스탬프 없음)로 줄 수 있습니다. pyi-doctor는 서명 도구를 실행할 뿐 인증서를 제공하지 않으며, 서명이 백신의 허용을 보장하지 않습니다. signtool에 .pfx를 쓸 때 비밀번호는 `/p`로 전달되어 signtool이 도는 동안 같은 PC의 다른 프로세스가 볼 수 있습니다. pyi-doctor 자체 출력에서는 지웁니다.
 
-## 빌드 내용 확인·비교
+</details>
+
+<details>
+<summary><b>빌드 내용 확인·비교</b></summary>
+<br>
 
 ```bash
 pyi-doctor inspect dist/portable/MyApp        # onedir 폴더나 exe, onefile exe도 가능
@@ -186,7 +238,11 @@ diff = compare_builds("v1/MyApp.exe", "v2/MyApp.exe")
 report, fixes = build_with_fixes(project, rounds=4)
 ```
 
-## 다른 파이썬 버전으로 빌드
+</details>
+
+<details>
+<summary><b>다른 파이썬 버전으로 빌드</b></summary>
+<br>
 
 PyInstaller는 빌드하는 파이썬을 exe에 넣고, 그 파이썬이 앱의 바이트코드를 만들기 때문에 exe의 파이썬 버전은 항상 빌드한 파이썬과 같습니다. `--python`을 주면 pyi-doctor를 실행하는 파이썬은 그대로 두고 그 버전으로 빌드합니다.
 
@@ -205,7 +261,11 @@ pyi-doctor build --python 3.11 --target win   # 파이썬 3.11로 크로스 빌�
 
 확인: 리눅스의 파이썬 3.13에서 실행한 pyi-doctor로 3.9(크로스 빌드)·3.11·3.15·3.16.0a2 exe를 만들었고, Wine 11의 윈도우 파이썬 3.15.2에서 requests·PyYAML을 쓰는 앱을 3.12.16으로 설치 프로그램까지 빌드했습니다.
 
-## 리눅스·맥에서 윈도우 exe 빌드 (실험 기능)
+</details>
+
+<details>
+<summary><b>리눅스·맥에서 윈도우 exe 빌드 (실험 기능)</b></summary>
+<br>
 
 PyInstaller는 크로스 컴파일을 하지 않아 윈도우 exe를 만들려면 보통 윈도우(또는 Wine)가 필요합니다. `pyi-doctor build --target win`은 Wine 없이 리눅스·맥에서 PyInstaller 형식의 윈도우 exe를 만듭니다.
 
@@ -229,7 +289,11 @@ single = build_windows(project, onefile=True)    # dist/onefile/MyApp.exe
 
 크로스 빌드 종단 테스트(json·sqlite3·ssl·colorama, Wine 11에서 exe 실행)는 리눅스의 Python 3.9.25, 3.10.22, 3.11.18, 3.12.16, 3.13.18, 3.14.10, 3.15.2, 3.16.0a2에서 통과합니다. 임베디드 배포판은 같은 minor 버전 중 윈도우 파일이 있는 가장 최신 패치를 씁니다(보안 패치 전용 릴리스는 소스만 있어 3.9~3.12는 3.9.13·3.10.11·3.11.9·3.12.10). 프리릴리스 파이썬은 같은 프리릴리스의 임베디드 배포판을 씁니다. 이전에 리눅스, 파이썬 3.13에서 표준 라이브러리(ssl·sqlite3·ctypes), requests, PyYAML, click, rich, tqdm, colorama, charset-normalizer, Pillow, pydantic 2, psutil, orjson, pywin32를 빌드해 Wine 9에서 onedir·onefile로 실행을 확인했습니다. numpy는 빌드는 되었으나 Wine 9에서는 실행할 수 없었습니다. 그 밖의 패키지는 확인하지 않았고, 실제 윈도우에서의 결과는 다를 수 있습니다.
 
-## 설정
+</details>
+
+<details>
+<summary><b>설정</b></summary>
+<br>
 
 `pyproject.toml`에 아래 표를 추가합니다(`pyi-doctor init --write`로 템플릿 추가 가능).
 
@@ -250,7 +314,11 @@ languages = ["english", "korean"]
 
 `app_id`를 비워 두면 publisher와 name으로 GUID를 만듭니다. 둘 중 하나를 바꾸면 GUID도 바뀌어 기존 설치본을 업그레이드로 인식하지 못하므로, 첫 배포 전에 고정값을 넣는 것을 권장합니다. 이미 다른 Inno Setup 스크립트로 배포한 앱이면 그 AppId를 그대로 넣으면 됩니다(GUID가 아닌 문자열도 가능). 설치 화면·시작 메뉴에 보일 이름은 `display_name`, 설치 파일 이름은 `installer_name`(예: `"{name}_Setup_v{version}"`)으로 따로 정할 수 있습니다. 전체 설정 목록은 [README.md](README.md#configuration)에 있습니다.
 
-## 데스크톱 창 (GUI)
+</details>
+
+<details>
+<summary><b>데스크톱 창 (GUI)</b></summary>
+<br>
 
 ```bash
 pip install pyi-doctor
@@ -268,7 +336,11 @@ tkinter로 만든 창이며 탭이 세 개입니다.
 
 **고급** 탭에서는 모든 설정을 다룹니다. *Open project folder...*(또는 `pyi-doctor gui 프로젝트경로`)로 폼을 채우고, 빠진 설정은 추정합니다. 진입 스크립트를 고르면 비어 있는 칸(이름·버전·아이콘·콘솔 여부)이 채워집니다. 단계를 체크해 *Build*를 누르면 단계별 로그와 다음 할 일 요약이 표시됩니다. *Check*는 빠른 점검, *Save settings*는 새 고정 `app_id`를 포함한 `[tool.pyi-doctor]` 저장, *Open output folder* / *Open report*는 결과 열기이며, 마지막 입력값은 다음 실행 때 복원됩니다. **Diagnose** 탭에서는 `.exe`를 골라 위험 요인을 확인합니다. 모든 탭이 명령줄과 같은 `build_all()` / `diagnose()`를 실행합니다. python.org의 Windows·macOS 설치본에는 tkinter가 포함되어 있고, Debian/Ubuntu에서는 `python3-tk` 설치가 필요합니다. 쉬운 말 설명은 간추린 것이며, *자세히 보기*로 전체 로그를 볼 수 있습니다.
 
-## 명령줄
+</details>
+
+<details>
+<summary><b>명령줄</b></summary>
+<br>
 
 ```bash
 pyi-doctor build                        # 전체 실행 (pyproject.toml 또는 추정 설정)
@@ -296,17 +368,27 @@ pyi-doctor shortcut                     # 창을 여는 바탕화면 바로가�
 pyi-doctor icon logo.png                # logo.ico 만들기 (PNG는 추가 패키지 없이, JPG 등은 Pillow 필요)
 ```
 
-## 백신 점수에 대해
+</details>
+
+<details>
+<summary><b>백신 점수에 대해</b></summary>
+<br>
 
 점수는 PyInstaller 실행 파일의 휴리스틱 탐지에 영향을 준다고 흔히 알려진 요인에 고정 가중치(UPX 30, onefile 20, 버전 정보 없음 15, 서명 없음 15, 기본 부트로더 10, 쓰기+실행 섹션 10, 악성 도구에도 흔한 모듈 10, 기본 아이콘 5)를 더한 값입니다. 모듈 요인은 `pynput`, `keyboard`, `browser_cookie3`, `win32crypt`, `mss` 같은 모듈을 보며, 정상 앱도 쓰는 모듈이고 검사기가 고려할 수 있다는 뜻일 뿐입니다. 자신의 빌드끼리 비교하는 용도이며, Microsoft Defender나 다른 제품의 판정을 예측하지 않습니다. 점수가 낮아도 탐지될 수 있습니다.
 
 pyi-doctor는 코드를 난독화·암호화하거나 검사를 피하도록 숨기지 않습니다. 버전 정보, 패커 미사용, onedir 구성, 서명 안내 같은 일반적인 배포 관행을 적용하고 오탐 신고 준비를 돕습니다. 신뢰할 수 있는 인증 기관의 코드 서명이 일반적으로 가장 효과적인 방법입니다. `--sign`은 사용자의 인증서로 서명 도구를 실행할 뿐이며, 인증서 발급은 이 도구의 범위 밖입니다.
 
-## 측정값 (동봉 예제)
+</details>
+
+<details>
+<summary><b>측정값 (동봉 예제)</b></summary>
+<br>
 
 `examples/hello`, Linux x86_64, Python 3.13, PyInstaller 6.22.3 기준(설치 프로그램 단계는 Windows 전용이라 제외): onedir 4.5초, onefile 12.2초, 라이선스·SBOM 0.8초, 스모크 테스트 0.6초, 진단 0.1초 미만, 릴리스 정리 1.5초, **합계 19.7초**.
 
 테스트: 350개(실제 PyInstaller 빌드 3개, 크로스 빌드 2개, Windows의 Inno Setup 다운로드 1개 포함), 리눅스의 Python 3.9~3.15와 3.16.0a2에서 통과합니다. 윈도우 전체 과정(onedir·onefile·실행 테스트·Inno Setup 다운로드와 설치 프로그램·설치된 앱 실행)도 Wine 11에서 Windows Python 3.15.2와 3.16.0a2로 확인했습니다. CI는 Linux·Windows에서 Python 3.9~3.15로 유닛 테스트를, Linux에서 버전별 크로스 빌드와 Windows 실행 테스트를 합니다. Windows 전용 경로(버전 정보, Inno Setup 컴파일, Defender 검사, 스모크 테스트의 오류 창 감지)는 Windows CI 작업에서 실행됩니다.
+
+</details>
 
 ## 알려진 한계
 
@@ -330,3 +412,7 @@ pyi-doctor는 독립 프로젝트이며 PyInstaller 프로젝트, Jordan Russell
 ## 라이선스
 
 MIT © 2026 [서주원](https://github.com/sjw0328) (Juwon Seo, OMEGA SYSTEMS) · 문의: seodes105@gmail.com
+
+---
+
+<sub>다운로드는 2026년 12월 26일 기준 pepy.tech 누적값이며 봇과 CI 트래픽을 포함합니다.</sub>
