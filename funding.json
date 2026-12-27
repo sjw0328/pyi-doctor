@@ -46,12 +46,12 @@
     ],
     "plans": [
       {
-        "guid": "any-amount",
+        "guid": "maintenance",
         "status": "active",
-        "name": "Support pyi-doctor",
-        "description": "One-time support of any amount.",
-        "amount": 0,
-        "currency": "KRW",
+        "name": "pyi-doctor development and maintenance",
+        "description": "Maintenance, new Python version support, and antivirus false-positive diagnostics.",
+        "amount": 10000,
+        "currency": "USD",
         "frequency": "one-time",
         "channels": [
           "email"
