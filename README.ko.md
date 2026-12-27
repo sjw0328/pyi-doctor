@@ -39,10 +39,17 @@ print(report.ok)
 
 PyInstaller 앱이 Windows Defender에 걸린다는 공개 제보에 pyi-doctor 관리자가 `diagnose`가 점검하는 요인을 알려 주었고, 이후 해당 프로젝트가 빌드를 바꾼 사례입니다.
 
-| 프로젝트 | 제보된 문제 | 프로젝트가 바꾼 것 | 그쪽에서 밝힌 결과 |
-|---|---|---|---|
-| [ForeverLink](https://github.com/hubeiqiao/foreverlink) ([#8](https://github.com/hubeiqiao/foreverlink/issues/8)) | 설치 파일이 `Behavior:Win32/Execution.A!ml`로 탐지됨 | 부트로더 직접 컴파일, UPX 끔 유지, 윈도우 버전 정보 추가. [v0.4.31](https://github.com/hubeiqiao/foreverlink/releases/tag/v0.4.31) 커밋에 이 제안을 따랐다고 적혀 있음 | 배포됨. 이후 탐지 결과는 아직 올라오지 않음 |
-| [Overwatch-YapTracker](https://github.com/6uhrmittag/Overwatch-YapTracker) ([#738](https://github.com/6uhrmittag/Overwatch-YapTracker/issues/738), [#743](https://github.com/6uhrmittag/Overwatch-YapTracker/pull/743)) | Defender가 exe를 삭제함. 이전 빌드는 `Trojan:Win32/Bearfoos.A!ml`로 격리됨 | 부트로더 직접 컴파일(프로젝트가 이미 검토 중이던 방법), 버전 정보 추가, UPX 명시적으로 끔 | 새 빌드의 VirusTotal 결과: exe 1/69(Microsoft 미탐지), 설치 파일 0/66. 하루 사용 중 Defender 탐지 없음 |
+**[ForeverLink](https://github.com/hubeiqiao/foreverlink)** ([이슈 #8](https://github.com/hubeiqiao/foreverlink/issues/8))
+
+- 문제: 설치 파일이 `Behavior:Win32/Execution.A!ml`로 탐지됨
+- 바꾼 것: 부트로더 직접 컴파일, UPX 끔 유지, 윈도우 버전 정보 추가. [v0.4.31](https://github.com/hubeiqiao/foreverlink/releases/tag/v0.4.31) 릴리스 커밋에 윈도우 빌드 변경이 이 제안을 따랐다고 적혀 있음
+- 결과: 배포됨. 이후 탐지 결과는 아직 올라오지 않음
+
+**[Overwatch-YapTracker](https://github.com/6uhrmittag/Overwatch-YapTracker)** ([이슈 #738](https://github.com/6uhrmittag/Overwatch-YapTracker/issues/738), [PR #743](https://github.com/6uhrmittag/Overwatch-YapTracker/pull/743))
+
+- 문제: Defender가 exe를 삭제했고, 이전 빌드는 `Trojan:Win32/Bearfoos.A!ml`로 격리됨
+- 바꾼 것: 버전 정보 추가, UPX 명시적으로 끔, 부트로더 직접 컴파일(프로젝트가 이미 검토 중이던 방법)
+- 결과: 새 빌드의 VirusTotal 결과가 exe 1/69(Microsoft 미탐지), 설치 파일 0/66. 하루 사용 중 Defender 탐지 없음
 
 <sub>2026년 12월 27일 기준입니다. 조언을 반영한 사례이며, 해당 프로젝트가 pyi-doctor를 실행해 쓴다는 뜻이나 보증을 뜻하지 않습니다. 결과는 앱마다 다릅니다. [다른 제보](https://github.com/Werseter/umadump/issues/12)에서는 버전 정보 추가만으로 탐지가 사라지지 않았습니다. 등재·삭제 요청: [이슈](https://github.com/sjw0328/pyi-doctor/issues)</sub>
 
