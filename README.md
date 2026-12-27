@@ -43,6 +43,17 @@ dist/release/
 ├── report.md / report.json
 ```
 
+## Real-world cases
+
+Public reports of Windows Defender flagging a PyInstaller app, where the maintainer of pyi-doctor pointed out the factors that `diagnose` checks and the project then changed its build.
+
+| Project | Reported problem | What the project changed | Result reported there |
+|---|---|---|---|
+| [ForeverLink](https://github.com/hubeiqiao/foreverlink) ([#8](https://github.com/hubeiqiao/foreverlink/issues/8)) | The installer was flagged as `Behavior:Win32/Execution.A!ml` | Bootloader compiled from source, UPX kept off, Windows version resource added. The [v0.4.31](https://github.com/hubeiqiao/foreverlink/releases/tag/v0.4.31) commit says the Windows build changes follow these suggestions. | Released. No later detection result is posted yet. |
+| [Overwatch-YapTracker](https://github.com/6uhrmittag/Overwatch-YapTracker) ([#738](https://github.com/6uhrmittag/Overwatch-YapTracker/issues/738), [#743](https://github.com/6uhrmittag/Overwatch-YapTracker/pull/743)) | Defender removed the exe; an older build was quarantined as `Trojan:Win32/Bearfoos.A!ml` | Bootloader compiled from source (already on the project's own list), version resource added, UPX explicitly off | VirusTotal on the new build: exe 1/69 with Microsoft clean, setup 0/66. One day of use without a Defender hit. |
+
+<sub>As of December 27, 2026. These projects applied the advice; this does not mean that they run pyi-doctor, and it is not an endorsement. Results differ by app: in [another report](https://github.com/Werseter/umadump/issues/12), adding a version resource alone did not clear the detection. To add or remove an entry, open an [issue](https://github.com/sjw0328/pyi-doctor/issues).</sub>
+
 ## What it does
 
 | Step | What happens |
