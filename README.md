@@ -6,7 +6,7 @@
 
 **Your PyInstaller exe works on your PC, then Windows Defender calls it a trojan on someone else's. pyi-doctor checks why.**
 
-By [Juwon Seo (서주원)](https://github.com/sjw0328) · [Docs](https://sjw0328.github.io/pyi-doctor/) · [한국어](https://github.com/sjw0328/pyi-doctor/blob/main/README.ko.md) · [Changelog](https://github.com/sjw0328/pyi-doctor/blob/main/CHANGELOG.md)
+By [Juwon Seo](https://github.com/sjw0328) · [Docs](https://sjw0328.github.io/pyi-doctor/) · [Korean](https://github.com/sjw0328/pyi-doctor/blob/main/README.ko.md) · [Changelog](https://github.com/sjw0328/pyi-doctor/blob/main/CHANGELOG.md)
 
 [![PyPI](https://img.shields.io/pypi/v/pyi-doctor?style=flat-square&color=111111)](https://pypi.org/project/pyi-doctor/)
 [![Python](https://img.shields.io/pypi/pyversions/pyi-doctor?style=flat-square&color=111111)](https://pypi.org/project/pyi-doctor/)
@@ -547,7 +547,7 @@ pyi-doctor is an independent project and is not affiliated with or endorsed by t
 
 ## License
 
-MIT © 2026 [Juwon Seo](https://github.com/sjw0328) (서주원, OMEGA SYSTEMS) · Contact: seodes105@gmail.com
+MIT © 2026 [Juwon Seo](https://github.com/sjw0328) (OMEGA SYSTEMS) · Contact: seodes105@gmail.com
 
 ---
 
