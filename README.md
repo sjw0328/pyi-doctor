@@ -193,6 +193,8 @@ Typos in settings get a suggestion: `unknown setting 'hiden_imports' (did you me
 
 ## Guides
 
+Step-by-step answers to common PyInstaller problems: [How-to guides](https://github.com/sjw0328/pyi-doctor/blob/main/docs/guides/README.md).
+
 <details>
 <summary><b>For AI coding agents</b></summary>
 <br>
