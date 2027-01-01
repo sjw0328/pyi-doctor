@@ -1,8 +1,8 @@
 # Build a Windows exe from macOS or Linux with PyInstaller
 
-PyInstaller does not cross-compile: run it on a Mac and you get a Mac app, run it on Linux and you get a Linux program. The usual ways around this are a Windows PC, a Windows CI runner or Wine.
+PyInstaller does not cross-compile. It produces an application for the operating system on which it runs. A Windows executable therefore normally requires a Windows PC, a Windows CI runner or Wine.
 
-`pyi-doctor build --target win` is another option. It builds a PyInstaller-format Windows exe on Linux or macOS without Wine. The feature is experimental.
+`pyi-doctor build --target win` builds a PyInstaller-format Windows executable on Linux or macOS without Wine. This feature is experimental.
 
 ## Quick start
 
@@ -11,9 +11,9 @@ pip install pyi-doctor
 pyi-doctor build main.py --target win -r requirements.txt
 ```
 
-Leave out `-r requirements.txt` if the app uses only the standard library.
+The `-r requirements.txt` option can be omitted if the application uses only the standard library.
 
-The output for a small script that imports `requests` (shortened):
+Example output for a script that imports `requests` (abridged):
 
 ```
 Building cross 0.1.0 (onedir, Windows cross build) ...
@@ -31,34 +31,34 @@ $ file dist/portable/cross/cross.exe
 PE32+ executable (console) x86-64, for MS Windows, 7 sections
 ```
 
-## What to share
+## Output files
 
-| Path | What it is |
+| Path | Description |
 | --- | --- |
-| `dist/release/<app>-<version>-portable-win64.zip` | The app folder as a zip. Users unzip it and start the exe. |
-| `dist/onefile/<app>.exe` | A single exe, only with `--onefile`. |
-| `dist/<app>.iss` | Inno Setup script. Compile it on Windows to get a `setup.exe`. |
+| `dist/release/<app>-<version>-portable-win64.zip` | The application folder as a zip archive. |
+| `dist/onefile/<app>.exe` | A single-file executable. Created only with `--onefile`. |
+| `dist/<app>.iss` | An Inno Setup script. Compiling it on Windows produces a `setup.exe`. |
 
-In the folder build, the exe needs the `_internal` folder next to it. Share the zip, not the exe alone.
+The executable in the folder build requires the adjacent `_internal` folder. Distribute the zip archive rather than the executable alone.
 
-## Test it on Windows before you share it
+## Testing on Windows
 
-The cross build does not start the exe. Without a Windows PC, a GitHub Actions runner can do it: [cross-build-windows.yml](../../examples/github-actions/cross-build-windows.yml) builds on Ubuntu, then starts the exe on a Windows runner.
+The cross build does not start the executable. Test it on Windows before distribution. If no Windows PC is available, a GitHub Actions runner can be used: [cross-build-windows.yml](../../examples/github-actions/cross-build-windows.yml) builds on Ubuntu and then starts the executable on a Windows runner.
 
-## When it does not work
+## Limitations and alternatives
 
-| Situation | What to do |
+| Condition | Recommended action |
 | --- | --- |
-| The app uses tkinter or customtkinter | Build on Windows. The build stops with `tkinter cannot be cross-built`. |
-| A package has no `win_amd64` or pure-Python wheel on PyPI | Build on Windows, or use another package. |
-| You need 32-bit or ARM64 Windows | Not supported. The target is 64-bit Windows (x64). |
-| The app uses `multiprocessing` | Call `multiprocessing.freeze_support()` first in the main block. See [guide 5](05-pyinstaller-multiprocessing-reopens-app.md). |
-| You use `pyinstaller_args` or a PNG icon | Not supported by the cross build. Use an `.ico` icon. |
-| You need another Python version in the exe | Add `--python 3.11`. See [guide 8](08-pyinstaller-specific-python-version.md). |
+| The application uses tkinter or customtkinter | Build on Windows. The build stops with `tkinter cannot be cross-built`. |
+| A package has no `win_amd64` or pure-Python wheel on PyPI | Build on Windows or use an alternative package. |
+| The target is 32-bit or ARM64 Windows | Not supported. Only 64-bit Windows (x64) is available. |
+| The application uses `multiprocessing` | Call `multiprocessing.freeze_support()` at the start of the main block. See [guide 5](05-pyinstaller-multiprocessing-reopens-app.md). |
+| The configuration uses `pyinstaller_args` or a PNG icon | Not supported by the cross build. Use an `.ico` file for the icon. |
+| A different Python version is required | Specify it, for example with `--python 3.11`. See [guide 8](08-pyinstaller-specific-python-version.md). |
 
 ## Tested
 
-pyi-doctor 2.3.3 on Linux with Python 3.13. A script using `requests` was built as a folder and as a single file, and both started under Wine 9. Not tested for this page: building on macOS, and starting these files on a Windows PC.
+pyi-doctor 2.3.3 on Linux with Python 3.13. A script that uses `requests` was built in folder and single-file form, and both executables started under Wine 9. Building on macOS and running the files on a Windows PC were not tested.
 
 ## Related
 
@@ -67,4 +67,4 @@ pyi-doctor 2.3.3 on Linux with Python 3.13. A script using `requests` was built 
 
 ---
 
-<sub>Provided "AS IS" under the MIT License. pyi-doctor is rule-based and may miss problems; check the output before you distribute it.</sub>
+<sub>Provided "AS IS" under the MIT License. pyi-doctor is rule-based and may miss problems; verify the output before distribution.</sub>

@@ -1,14 +1,14 @@
-# PyInstaller exe keeps opening itself: multiprocessing
+# PyInstaller exe starts repeatedly when multiprocessing is used
 
-You start the exe and it opens again and again, or a second window appears as soon as the app uses `multiprocessing`. With `python main.py` the same code works.
+A packaged application that uses `multiprocessing` can start repeatedly or open additional windows, although the same code runs correctly with `python main.py`.
 
-On Windows, `multiprocessing` starts each worker by running `sys.executable` again. In a normal Python this is `python.exe`. In a PyInstaller exe it is your app, so each worker starts the whole app, which starts more workers.
+On Windows, `multiprocessing` creates each worker process by running `sys.executable`. In a standard Python installation, this is `python.exe`. In a PyInstaller executable, it is the application itself. Each worker therefore starts the entire application, which in turn creates further workers.
 
-If it is happening now, end the app in Task Manager, or in cmd: `taskkill /F /IM MyApp.exe`. This closes every running copy, including unsaved work.
+To stop an application in this state, use Task Manager or run `taskkill /F /IM MyApp.exe` in a command prompt. This command terminates all running instances, and unsaved work is lost.
 
-## Fix it in your code
+## Correction in the source code
 
-Call `freeze_support()` as the first line of the main block:
+Call `freeze_support()` at the start of the main block:
 
 ```python
 import multiprocessing
@@ -24,40 +24,40 @@ if __name__ == "__main__":
         print(pool.map(square, [1, 2, 3]))
 ```
 
-Windows and the code that opens them belong inside the main block too. Code outside it also runs in every worker.
+Code that creates windows should also be placed inside the main block. Code outside the block runs in every worker process.
 
-## Or let the build handle it
+## Correction at build time
 
 ```bash
 pip install pyi-doctor
 pyi-doctor build main.py
 ```
 
-A native build adds a small runtime hook, so a worker runs only its own work even when the app does not call `freeze_support()`. This also covers workers started by a library.
+Native builds include a runtime hook that is designed to limit each worker process to its assigned work, even if the application does not call `freeze_support()`. The hook also applies to workers started by a library.
 
-**The Windows cross build does not add this hook** (`--target win`, version 2.3.3). Call `freeze_support()` yourself if you build that way.
+**The Windows cross build does not add this hook** (`--target win`, version 2.3.3). Applications built this way must call `freeze_support()`.
 
-## What the difference looks like
+## Comparison
 
-The example above without `freeze_support()` and with a `print` outside the main block to count the starts. Builds that did not finish were stopped after 15 seconds.
+The example above was built without `freeze_support()`, except where noted, and with a `print` statement outside the main block to count the number of starts. Processes that did not finish were terminated after 15 seconds.
 
 | Build | Result |
 | --- | --- |
-| `pyinstaller main.py` | The app started 89 times and never printed the result. |
-| `pyi-doctor build` | The app started once, with two workers, and printed `[1, 4, 9]`. |
-| `pyi-doctor build --target win` | The app started 77 times and never printed the result. |
-| `pyi-doctor build --target win`, with `freeze_support()` | Printed `[1, 4, 9]`. |
+| `pyinstaller main.py` | The application started 89 times and did not print the result. |
+| `pyi-doctor build` | The application started once with two workers and printed `[1, 4, 9]`. |
+| `pyi-doctor build --target win` | The application started 77 times and did not print the result. |
+| `pyi-doctor build --target win`, with `freeze_support()` | The application printed `[1, 4, 9]`. |
 
-## Still opening twice?
+## Other causes
 
-- **The app starts itself.** `subprocess.run([sys.executable, ...])` starts your exe, not Python. Guard it with `if not getattr(sys, "frozen", False):`. `pyi-doctor check` warns about this.
-- **It happened only during the build.** pyi-doctor starts the app once as a test and then closes it on purpose.
+- **The application starts itself.** In a packaged application, `subprocess.run([sys.executable, ...])` starts the executable rather than Python. Guard the call with `if not getattr(sys, "frozen", False):`. `pyi-doctor check` reports this pattern.
+- **The window appears only during the build.** pyi-doctor starts each build as a test and closes it if it is still running after the time limit.
 
-If neither applies, open an [issue](https://github.com/sjw0328/pyi-doctor/issues) with a small example and the versions of pyi-doctor, Python and PyInstaller.
+If neither cause applies, open an [issue](https://github.com/sjw0328/pyi-doctor/issues) with a minimal example and the versions of pyi-doctor, Python and PyInstaller.
 
 ## Tested
 
-pyi-doctor 2.3.3, PyInstaller 6.22.3. The table comes from runs under Wine 9: Windows Python 3.11 for the native builds, Linux with Python 3.13 for the cross builds. Not tested for this page: a Windows PC.
+pyi-doctor 2.3.3, PyInstaller 6.22.3. The results in the table were obtained under Wine 9: Windows Python 3.11 for the native builds, Linux with Python 3.13 for the cross builds. A Windows PC was not tested.
 
 ## Related
 
