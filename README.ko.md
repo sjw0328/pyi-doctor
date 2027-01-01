@@ -2,7 +2,7 @@
 
 <div align="center">
 
-**내 PC에서는 잘 되던 PyInstaller exe가 다른 PC에서는 트로이목마로 잡힐 때, 왜 그런지 확인하는 도구입니다.**
+**파이썬 스크립트를 나눠 줄 수 있는 프로그램으로 만듭니다. Windows·macOS·Linux에서 창으로 간단하게.<br>백신 오탐의 흔한 원인도 함께 점검합니다.**
 
 만든 사람 [Juwon Seo (서주원)](https://github.com/sjw0328) · [API 문서](https://sjw0328.github.io/pyi-doctor/) · [English](https://github.com/sjw0328/pyi-doctor/blob/main/README.md) · [Changelog](https://github.com/sjw0328/pyi-doctor/blob/main/CHANGELOG.md)
 
@@ -18,39 +18,53 @@
 <tr>
 <td width="200" align="center"><h3>12K+</h3>PyPI 다운로드</td>
 <td width="200" align="center"><h3>3.9–3.15</h3>파이썬</td>
-<td width="200" align="center"><h3>1번</h3>호출로 전체 과정</td>
-<td width="200" align="center"><h3>8개</h3>MCP 도구</td>
+<td width="200" align="center"><h3>GUI</h3>+ 명령줄, 라이브러리</td>
+<td width="200" align="center"><h3>3개</h3>Windows, macOS, Linux</td>
 <td width="200" align="center"><h3>MIT</h3>라이선스</td>
 </tr>
 </table>
 
 ```bash
 pip install pyi-doctor
-pyi-doctor build main.py        # 설정 없이 바로: 진입 스크립트·이름·아이콘·창/콘솔 여부를 추정
-pyi-doctor build --fix --write  # 실행 테스트에서 빠진 hidden_imports / add_data를 채워 다시 빌드하고 저장
-pyi-doctor diagnose MyApp.exe
-pyi-doctor inspect MyApp.exe    # exe에 무엇이 들어 있는지 실행하지 않고 확인
+pyi-doctor
 ```
 
-**PyInstaller 앱을 한 번의 호출로 포터블 exe와 설치 마법사로 빌드하고, 다른 PC에서 실행되는지·백신 오탐 위험 요인이 있는지·어떤 서드파티 라이선스를 포함하는지 확인하는 파이썬 라이브러리입니다.** 실행 테스트에서 빠진 모듈·데이터 파일이 나오면 `--fix`가 채워 넣고 다시 빌드합니다. AI 코딩 에이전트는 압축 JSON이나 MCP 서버로 쓸 수 있습니다.
+창이 열립니다. 설정 파일 없이 세 단계면 됩니다.
 
-briefcase·pyship 같은 도구는 "배포" 자체에 초점을 둡니다. pyi-doctor는 PyInstaller로 배포한 뒤 자주 생기는 문제, 즉 "내 PC에서만 된다", "Windows Defender가 트로이목마라고 한다", "어떤 라이선스를 재배포하고 있는지 모른다"에 초점을 둡니다.
+1. **앱 고르기**: `.py` 파일이나 폴더를 고릅니다.
+2. **설정 확인**: 이름, 아이콘, 버전을 봅니다. 추정할 수 있는 값은 미리 채워집니다.
+3. ***프로그램 만들기*를 누릅니다.**
 
-```python
-from pyi_doctor import Project, build_all
+<img src="https://raw.githubusercontent.com/sjw0328/pyi-doctor/main/docs/gui-easy-ko.png" width="720" alt="빌드가 끝난 pyi-doctor의 쉬운 빌드 탭. 앱 고르기, 설정 확인, 만들기, 결과 순서로 보입니다.">
 
-project = Project(entry="main.py", name="MyApp", version="1.0.0", publisher="Me")
-report = build_all(project, log=print)
-print(report.ok)
-```
+끝나면 나눠 줄 파일, 앱이 켜졌는지, 백신 오탐 위험 정도, 다음에 할 일을 쉬운 말로 알려 줍니다. 시작 테스트에서 빠진 모듈이나 데이터 파일이 나오면 채울 수 있는 것은 채워 넣고 다시 빌드합니다. 창은 한국어와 영어를 지원합니다.
 
-결과물은 `dist/release/`에 모입니다: 포터블 zip, 단일 exe(선택), 설치 프로그램, SBOM, 라이선스 고지, SHA256 체크섬, 오탐 신고용 문안, 리포트.
+## 운영체제별로 되는 것
 
-## 만든 이유
+<table>
+<tr>
+<th width="280" align="left"></th>
+<th width="240" align="left">Windows</th>
+<th width="240" align="left">macOS</th>
+<th width="240" align="left">Linux</th>
+</tr>
+<tr><td>창(GUI), 명령줄, 라이브러리</td><td>됨</td><td>됨</td><td>됨</td></tr>
+<tr><td>지금 쓰는 운영체제용 앱</td><td>됨</td><td>됨</td><td>됨</td></tr>
+<tr><td>Windows exe</td><td>됨</td><td>실험 기능(고급 탭 또는 <code>--target win</code>)</td><td>실험 기능(고급 탭 또는 <code>--target win</code>)</td></tr>
+<tr><td>설치 마법사(Inno Setup)</td><td>됨</td><td>스크립트(<code>.iss</code>)만 생성</td><td>스크립트(<code>.iss</code>)만 생성</td></tr>
+<tr><td>exe 백신 오탐 위험 점검</td><td>됨</td><td>됨</td><td>됨</td></tr>
+<tr><td>Microsoft Defender 검사</td><td>됨</td><td>안 됨</td><td>안 됨</td></tr>
+</table>
 
-한국의 학생 개발자가 직접 만든 PyInstaller 앱이 계속 백신에 오탐되는 것이 불편해서, AI 코딩 도구의 도움을 받아 만들었습니다.
+창은 tkinter를 씁니다. python.org의 Windows·macOS 설치본에는 들어 있고, Debian/Ubuntu에서는 `python3-tk`를 설치해야 합니다. 자동 테스트는 Windows와 Linux에서 돌고, macOS에서는 Windows exe 빌드만 확인합니다.
 
-## 실제 사례
+## 백신 오탐 점검
+
+PyInstaller로 만든 앱은 문제가 없어도 백신에 걸리는 경우가 있습니다. 빌드할 때마다 UPX 압축, 빠진 버전 정보, 기본 부트로더처럼 흔히 거론되는 위험 요인을 점검하고, 무엇을 바꾸면 되는지 함께 보여 줍니다. **Diagnose** 탭에서는 다른 `.exe`도 점검할 수 있습니다. 선택 기능인 VirusTotal 조회는 어떤 엔진이 탐지했는지와 오탐 신고처를 보여 줍니다.
+
+이 점검은 규칙 기반입니다. 백신의 판정을 예측하지 않으며, 점수가 낮아도 탐지될 수 있습니다.
+
+### 실제 사례
 
 PyInstaller 앱이 Windows Defender에 걸린다는 공개 제보에 pyi-doctor 관리자가 `diagnose`가 점검하는 요인을 알려 주었고, 이후 해당 프로젝트가 빌드를 바꾼 사례입니다.
 
@@ -67,6 +81,30 @@ PyInstaller 앱이 Windows Defender에 걸린다는 공개 제보에 pyi-doctor 
 - 결과: 새 빌드의 VirusTotal 결과가 exe 1/69(Microsoft 미탐지), 설치 파일 0/66. 하루 사용 중 Defender 탐지 없음
 
 <sub>2026년 12월 27일 기준입니다. 조언을 반영한 사례이며, 해당 프로젝트가 pyi-doctor를 실행해 쓴다는 뜻이나 보증을 뜻하지 않습니다. 결과는 앱마다 다릅니다. [다른 제보](https://github.com/Werseter/umadump/issues/12)에서는 버전 정보 추가만으로 탐지가 사라지지 않았습니다. 등재·삭제 요청: [이슈](https://github.com/sjw0328/pyi-doctor/issues)</sub>
+
+## 명령줄과 라이브러리
+
+창 없이도 같은 작업을 할 수 있습니다.
+
+```bash
+pyi-doctor build main.py        # 설정 없이 바로: 진입 스크립트·이름·아이콘·창/콘솔 여부를 추정
+pyi-doctor build --fix --write  # 실행 테스트에서 빠진 hidden_imports / add_data를 채워 다시 빌드하고 저장
+pyi-doctor diagnose MyApp.exe   # 백신 오탐 위험 요인
+pyi-doctor inspect MyApp.exe    # exe에 무엇이 들어 있는지 실행하지 않고 확인
+pyi-doctor scan MyApp.exe       # VirusTotal 결과와 엔진별 오탐 신고처
+```
+
+```python
+from pyi_doctor import Project, build_all
+
+project = Project(entry="main.py", name="MyApp", version="1.0.0", publisher="Me")
+report = build_all(project, log=print)
+print(report.ok)
+```
+
+결과물은 `dist/release/`에 모입니다: 포터블 zip, 단일 exe(선택), 설치 프로그램(Windows), SBOM, 라이선스 고지, SHA256 체크섬, 오탐 신고용 문안, 리포트.
+
+AI 코딩 에이전트는 압축 JSON이나 MCP 서버(도구 8개)로 쓸 수 있습니다. [자세한 사용법](#자세한-사용법)을 참고하세요.
 
 ## 하는 일
 
@@ -90,6 +128,12 @@ PyInstaller 앱이 Windows Defender에 걸린다는 공개 제보에 pyi-doctor 
 </table>
 
 onedir 빌드만 필수이고, 나머지 단계는 각자 상태를 기록하므로 도구 하나가 없어도(예: Inno Setup) 나머지는 계속 진행됩니다.
+
+briefcase·pyship 같은 도구는 "배포" 자체에 초점을 둡니다. pyi-doctor는 창으로 하는 간단한 빌드에, PyInstaller로 배포한 뒤 자주 생기는 문제("내 PC에서만 된다", "Windows Defender가 트로이목마라고 한다", "어떤 라이선스를 재배포하고 있는지 모른다") 점검을 합쳤습니다.
+
+## 만든 이유
+
+한국의 학생 개발자가 직접 만든 PyInstaller 앱이 계속 백신에 오탐되는 것이 불편해서, AI 코딩 도구의 도움을 받아 만들었습니다.
 
 ## 설치
 
@@ -317,7 +361,7 @@ languages = ["english", "korean"]
 </details>
 
 <details>
-<summary><b>데스크톱 창 (GUI)</b></summary>
+<summary><b>창 자세히 보기</b></summary>
 <br>
 
 ```bash
@@ -331,8 +375,6 @@ pyi-doctor shortcut   # 선택: 바탕화면에 바로가기를 만들고, 다�
 tkinter로 만든 창이며 탭이 세 개입니다.
 
 **쉬운 빌드** (처음 열리는 탭, 시스템 언어에 따라 한국어·영어, 오른쪽 위 버튼으로 전환): `.py` 파일이나 폴더를 고르고, 설정(프로그램 이름, 아이콘, 버전, 만든 사람/회사, 창/콘솔 방식)을 확인한 뒤 *프로그램 만들기*를 누릅니다. *아이콘 선택...*은 `.ico`, `.png`, `.jpg`를 받아 프로젝트 폴더에 `.ico`를 만듭니다(256x256 이하 정사각형 PNG는 추가 패키지 없이, 그 외 그림은 Pillow가 필요하며 창에서 설치할 수 있음). *설정 저장*은 설정을 고정 `app_id`와 함께 `pyproject.toml`에 저장해, 다음 버전이 설치된 버전을 업그레이드하게 합니다. 먼저 빠른 점검을 하고, 실행 테스트에서 빠진 모듈·데이터 파일이 나오면 채워 넣고 다시 빌드합니다(최대 3번). 컴퓨터에 패키지가 없으면 버튼 하나로 pyi-doctor를 실행 중인 파이썬에 pip로 설치하고 다시 빌드합니다. 결과는 나눠 줄 파일(설치 파일, 포터블 zip, exe 하나), 시작 테스트 결과(통과는 앱이 켜졌다는 뜻이며 끈 것은 pyi-doctor), 백신 오탐 위험 정도, 다음에 할 일로 쉬운 말로 보여 줍니다. 패키지 설치 여부는 PyInstaller가 쓰는 것과 같이 새로 띄운 파이썬으로 확인하므로, 창을 연 채로 설치한 패키지도 찾습니다. 설치 뒤 OpenCV 패키지가 둘 이상(예: mediapipe가 opencv-contrib-python을 함께 설치)이면 하나만 남깁니다.
-
-![쉬운 빌드 탭](https://raw.githubusercontent.com/sjw0328/pyi-doctor/main/docs/gui-easy-ko.png)
 
 **고급** 탭에서는 모든 설정을 다룹니다. *Open project folder...*(또는 `pyi-doctor gui 프로젝트경로`)로 폼을 채우고, 빠진 설정은 추정합니다. 진입 스크립트를 고르면 비어 있는 칸(이름·버전·아이콘·콘솔 여부)이 채워집니다. 단계를 체크해 *Build*를 누르면 단계별 로그와 다음 할 일 요약이 표시됩니다. *Check*는 빠른 점검, *Save settings*는 새 고정 `app_id`를 포함한 `[tool.pyi-doctor]` 저장, *Open output folder* / *Open report*는 결과 열기이며, 마지막 입력값은 다음 실행 때 복원됩니다. **Diagnose** 탭에서는 `.exe`를 골라 위험 요인을 확인합니다. 모든 탭이 명령줄과 같은 `build_all()` / `diagnose()`를 실행합니다. python.org의 Windows·macOS 설치본에는 tkinter가 포함되어 있고, Debian/Ubuntu에서는 `python3-tk` 설치가 필요합니다. 쉬운 말 설명은 간추린 것이며, *자세히 보기*로 전체 로그를 볼 수 있습니다.
 

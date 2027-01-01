@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.sjw0328/pyi-doctor",
   "title": "pyi-doctor",
-  "description": "Build PyInstaller apps into a portable exe and installer, and diagnose antivirus false positives.",
+  "description": "Turn Python scripts into apps (portable build, Windows installer) and check antivirus risk factors.",
   "repository": {
     "url": "https://github.com/sjw0328/pyi-doctor",
     "source": "github"
   },
   "websiteUrl": "https://sjw0328.github.io/pyi-doctor/",
-  "version": "2.3.2",
+  "version": "2.3.3",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "pyi-doctor",
-      "version": "2.3.2",
+      "version": "2.3.3",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

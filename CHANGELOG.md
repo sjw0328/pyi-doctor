@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.3 - 2027-01-01
+
+Documentation, no change to how builds work
+
+- README: getting started with the window (GUI), and a table of what is available on Windows, macOS and Linux.
+- New screenshots of the Easy tab.
+- PyPI: updated summary, keywords and supported systems.
+
 ## 2.3.2 - 2026-12-13
 
 Listing fix, no change to how builds work

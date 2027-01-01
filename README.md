@@ -4,7 +4,7 @@
 
 <div align="center">
 
-**Your PyInstaller exe works on your PC, then Windows Defender calls it a trojan on someone else's. pyi-doctor checks why.**
+**Turn a Python script into an app you can share, from a simple window on Windows, macOS or Linux.<br>It also checks the result for common causes of antivirus false positives.**
 
 By [Juwon Seo](https://github.com/sjw0328) · [Docs](https://sjw0328.github.io/pyi-doctor/) · [Korean](https://github.com/sjw0328/pyi-doctor/blob/main/README.ko.md) · [Changelog](https://github.com/sjw0328/pyi-doctor/blob/main/CHANGELOG.md)
 
@@ -20,44 +20,53 @@ By [Juwon Seo](https://github.com/sjw0328) · [Docs](https://sjw0328.github.io/p
 <tr>
 <td width="200" align="center"><h3>12K+</h3>PyPI downloads</td>
 <td width="200" align="center"><h3>3.9–3.15</h3>Python</td>
-<td width="200" align="center"><h3>1 call</h3>full pipeline</td>
-<td width="200" align="center"><h3>8</h3>MCP tools</td>
+<td width="200" align="center"><h3>GUI</h3>+ command line, library</td>
+<td width="200" align="center"><h3>3</h3>Windows, macOS, Linux</td>
 <td width="200" align="center"><h3>MIT</h3>license</td>
 </tr>
 </table>
 
-In one call it builds a portable exe and a setup wizard, test-starts the build outside your Python environment, scores common antivirus false-positive risk factors, and lists the third-party licenses you are redistributing. When the start test finds a missing module or data file, `--fix` adds it and rebuilds. AI coding agents can use it through compact JSON or as an MCP server.
-
 ```bash
 pip install pyi-doctor
-pyi-doctor build main.py        # no config needed: entry, name, icon, window/console mode are guessed
-pyi-doctor build --fix --write  # add missing hidden_imports / add_data found by the start test, rebuild, save
-pyi-doctor diagnose MyApp.exe
-pyi-doctor inspect MyApp.exe    # what the exe bundles, read without running it
-pyi-doctor scan MyApp.exe       # VirusTotal result + where to report each false positive
+pyi-doctor
 ```
 
-```python
-from pyi_doctor import Project, build_all
+The window opens. Three steps, no settings file:
 
-project = Project(entry="main.py", name="MyApp", version="1.0.0", publisher="Me")
-report = build_all(project, log=print)
-print(report.ok)
-```
+1. **Choose your app**: a `.py` file or a folder.
+2. **Check the settings**: name, icon, version. pyi-doctor fills in what it can guess.
+3. **Press *Make my program***.
 
-```
-dist/release/
-├── MyApp-1.0.0-portable-win64.zip   # onedir build (+ THIRD_PARTY_LICENSES.txt)
-├── MyApp-1.0.0-win64.exe            # single-file build (if onefile = true)
-├── MyApp-1.0.0-setup.exe            # Inno Setup wizard (Windows + Inno Setup)
-├── MyApp-1.0.0.cdx.json             # CycloneDX 1.5 SBOM
-├── THIRD_PARTY_LICENSES.txt
-├── SHA256SUMS.txt
-├── av-submission-notes.txt          # text for false-positive submission forms
-├── report.md / report.json
-```
+<img src="https://raw.githubusercontent.com/sjw0328/pyi-doctor/main/docs/gui-easy-en.png" width="720" alt="The Easy tab of pyi-doctor after a build: choose an app, check the settings, make the program, and read the result.">
 
-## Real-world cases
+When it finishes, the window tells you in plain words which files to share, whether the app started, how high the antivirus risk is and what to do next. If the start test finds a missing module or data file, pyi-doctor adds what it can and builds again. The window is in English and Korean.
+
+## What you get on each system
+
+<table>
+<tr>
+<th width="280" align="left"></th>
+<th width="240" align="left">Windows</th>
+<th width="240" align="left">macOS</th>
+<th width="240" align="left">Linux</th>
+</tr>
+<tr><td>Window (GUI), command line, library</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>App for the system you build on</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Windows exe</td><td>Yes</td><td>Experimental (Advanced tab or <code>--target win</code>)</td><td>Experimental (Advanced tab or <code>--target win</code>)</td></tr>
+<tr><td>Setup wizard (Inno Setup)</td><td>Yes</td><td>Script only (<code>.iss</code>)</td><td>Script only (<code>.iss</code>)</td></tr>
+<tr><td>Antivirus risk check of an exe</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Microsoft Defender scan</td><td>Yes</td><td>No</td><td>No</td></tr>
+</table>
+
+The window uses tkinter. The python.org installers for Windows and macOS include it; on Debian/Ubuntu install `python3-tk`. The automated tests run on Windows and Linux; on macOS they cover only the Windows exe build.
+
+## Antivirus false positives
+
+PyInstaller apps are sometimes flagged by antivirus software although they are harmless. Every build is checked for commonly cited risk factors, such as UPX compression, a missing version resource or the prebuilt bootloader, and the result comes with what to change. The **Diagnose** tab does the same for any `.exe`. An optional VirusTotal lookup lists which engines flag a file and where to report a false positive.
+
+The check is rule-based. It does not predict what an antivirus product will decide, and a low score does not mean that a file will not be flagged. See [About the antivirus score](#guides).
+
+### Real-world cases
 
 Public reports of Windows Defender flagging a PyInstaller app, where the maintainer of pyi-doctor pointed out the factors that `diagnose` checks and the project then changed its build.
 
@@ -74,6 +83,42 @@ Public reports of Windows Defender flagging a PyInstaller app, where the maintai
 - Result: VirusTotal on the new build showed 1/69 for the exe (Microsoft clean) and 0/66 for the setup. One day of use without a Defender hit.
 
 <sub>As of December 27, 2026. These projects applied the advice; this does not mean that they run pyi-doctor, and it is not an endorsement. Results differ by app: in [another report](https://github.com/Werseter/umadump/issues/12), adding a version resource alone did not clear the detection. To add or remove an entry, open an [issue](https://github.com/sjw0328/pyi-doctor/issues).</sub>
+
+## Command line and library
+
+The same steps without the window:
+
+```bash
+pyi-doctor build main.py        # no config needed: entry, name, icon, window/console mode are guessed
+pyi-doctor build --fix --write  # add missing hidden_imports / add_data found by the start test, rebuild, save
+pyi-doctor diagnose MyApp.exe   # antivirus risk factors
+pyi-doctor inspect MyApp.exe    # what the exe bundles, read without running it
+pyi-doctor scan MyApp.exe       # VirusTotal result + where to report each false positive
+```
+
+```python
+from pyi_doctor import Project, build_all
+
+project = Project(entry="main.py", name="MyApp", version="1.0.0", publisher="Me")
+report = build_all(project, log=print)
+print(report.ok)
+```
+
+The files are collected in one folder. This is a Windows build:
+
+```
+dist/release/
+├── MyApp-1.0.0-portable-win64.zip   # onedir build (+ THIRD_PARTY_LICENSES.txt)
+├── MyApp-1.0.0-win64.exe            # single-file build (if onefile = true)
+├── MyApp-1.0.0-setup.exe            # Inno Setup wizard (Windows + Inno Setup)
+├── MyApp-1.0.0.cdx.json             # CycloneDX 1.5 SBOM
+├── THIRD_PARTY_LICENSES.txt
+├── SHA256SUMS.txt
+├── av-submission-notes.txt          # text for false-positive submission forms
+├── report.md / report.json
+```
+
+AI coding agents can use it through compact JSON or as an MCP server (8 tools), see [Guides](#guides).
 
 ## What it does
 
@@ -98,7 +143,7 @@ Public reports of Windows Defender flagging a PyInstaller app, where the maintai
 
 Only the onedir build is required to succeed; every other step records its own status, so a missing tool (for example Inno Setup) does not stop the rest.
 
-Tools such as briefcase and pyship focus on shipping an app. pyi-doctor focuses on the problems that tend to show up after shipping a PyInstaller build: "it works on my PC only", "Windows Defender calls it a trojan", and "which licenses am I redistributing?".
+Tools such as briefcase and pyship focus on shipping an app. pyi-doctor combines building from a window with checks for problems that tend to show up after shipping a PyInstaller build: "it works on my PC only", "Windows Defender calls it a trojan", and "which licenses am I redistributing?".
 
 ## Why this exists
 
@@ -398,7 +443,7 @@ languages = ["english", "korean"]
 </details>
 
 <details>
-<summary><b>Desktop window (GUI)</b></summary>
+<summary><b>The window in detail</b></summary>
 <br>
 
 ```bash
@@ -412,8 +457,6 @@ Without arguments the window opens when a screen is available; in AI-agent envir
 A tkinter window with three tabs.
 
 **Easy** (opens first, English or Korean by system language; the button at the top right switches): choose a `.py` file or folder, check the settings (program name, icon, version, made by, window/console type), press *Make my program*. *Choose icon...* takes an `.ico`, `.png` or `.jpg` and makes an `.ico` in the project folder (a square PNG up to 256x256 works without extra packages; other pictures need Pillow, which the window can install). *Save settings* keeps the settings in `pyproject.toml` with a fixed `app_id` so later versions upgrade the installed one. The quick checks run first; missing modules and data files reported by the start test are added and the app is rebuilt (up to 3 builds); when a package is missing on the computer, a button installs it with pip into the Python that runs pyi-doctor and builds again. The result is shown in plain words: which files to share (installer, portable zip, single exe), the start test result (passed means the app started; pyi-doctor closed it on purpose), the antivirus risk level and what to do next. Whether a package is installed is checked with a newly started Python, the one PyInstaller also uses, so a package installed while the window is open is found. After an install, when more than one OpenCV package is installed (mediapipe pulls opencv-contrib-python, for example), only one is kept.
-
-![Easy tab](https://raw.githubusercontent.com/sjw0328/pyi-doctor/main/docs/gui-easy-en.png)
 
 **Advanced**: every setting. *Open project folder...* (or `pyi-doctor gui path/to/project`) fills the form, guessing missing settings; picking an entry script fills empty fields (name, version, icon, console). Tick the steps and press *Build*; the log shows each step, then the summary with next steps. *Check* runs the quick checks, *Save settings* writes a `[tool.pyi-doctor]` block with a new fixed `app_id`, *Open output folder* / *Open report* open the results, and the last form is restored on the next start. **Diagnose**: pick any `.exe` and see its risk factors. All tabs run the same `build_all()` / `diagnose()` as the command line. tkinter ships with the python.org installers for Windows and macOS; on Debian/Ubuntu install `python3-tk`. The plain-language texts are simplified; *Show details* opens the full log.
 

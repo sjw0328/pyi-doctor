@@ -4,19 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyi-doctor"
-version = "2.3.2"
-description = "Build PyInstaller apps as portable exe + installer (Windows exe also from Linux/macOS, experimental), then check startup, antivirus risk factors and bundled licenses."
+version = "2.3.3"
+description = "Turn a Python script into a shareable app from a simple window (GUI) on Windows, macOS and Linux: portable build, Windows installer, start test and antivirus false-positive checks. Built on PyInstaller."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Juwon Seo (서주원, OMEGA SYSTEMS)", email = "seodes105@gmail.com" }]
-keywords = ["pyinstaller", "installer", "inno-setup", "antivirus", "false-positive", "windows-defender", "virustotal", "smoke-test", "sbom", "windows", "packaging", "cross-compile", "exe", "mcp"]
+keywords = ["pyinstaller", "gui", "py-to-exe", "installer", "inno-setup", "antivirus", "false-positive", "windows-defender", "virustotal", "smoke-test", "sbom", "windows", "packaging", "cross-compile", "exe", "mcp"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
