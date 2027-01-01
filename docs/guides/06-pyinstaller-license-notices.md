@@ -1,8 +1,8 @@
 # Generate a third-party license file for a PyInstaller app
 
-A PyInstaller exe contains Python and the packages your app uses. Many open source licenses ask you to include their text when you redistribute the code, and PyInstaller does not collect those texts for you.
+A PyInstaller executable contains Python and the packages used by the application. Many open source licenses require their text to be included when the software is redistributed. PyInstaller does not compile these texts into a single notice file.
 
-pyi-doctor looks at which modules ended up in the build, finds the packages they belong to and writes their license texts to one file.
+pyi-doctor maps the bundled modules to their packages and writes the available license texts to one file.
 
 ## Quick start
 
@@ -11,7 +11,7 @@ pip install pyi-doctor
 pyi-doctor build main.py
 ```
 
-For a script that imports `requests` and `yaml`, `THIRD_PARTY_LICENSES.txt` had these sections, each with the license text:
+For a script that imports `requests` and `yaml`, `THIRD_PARTY_LICENSES.txt` contained the following sections:
 
 ```
 Python 3.13.17
@@ -24,41 +24,41 @@ requests 2.34.2
 urllib3 2.8.1
 ```
 
-Four of these are not imported by the script. They came in through `requests`.
+The packages `certifi`, `charset-normalizer`, `idna` and `urllib3` are not imported by the script directly. They are dependencies of `requests`.
 
-## Where the files go
+## Output files
 
 | File | Location |
 | --- | --- |
 | `THIRD_PARTY_LICENSES.txt` | Next to the exe, in the release folder and inside the installer |
-| `<app>-<version>.cdx.json` | Release folder. A CycloneDX 1.5 SBOM: a list of packages, versions and licenses that other tools can read. |
+| `<app>-<version>.cdx.json` | Release folder. A CycloneDX 1.5 SBOM, a machine-readable list of packages, versions and licenses. |
 
-`--no-licenses` and `--no-sbom` turn them off.
+The `--no-licenses` and `--no-sbom` options disable these files.
 
-If you share only the single-file exe, the license file is not next to it. Share both, or show the text in your app.
+A single-file executable distributed on its own does not include the license file alongside it. Distribute both files, or make the license texts available within the application.
 
-## Check before you ship
+## Review before distribution
 
-1. Open the file and compare the list with your dependencies.
-2. Look at the build output. A package without license metadata is reported there.
-3. Look for licenses with conditions beyond a notice, such as GPL or LGPL.
-4. Add notices for things that are not Python packages: fonts, icons, sounds, and DLLs you added yourself.
+1. Compare the generated file with the application's dependencies.
+2. Check the build output for packages without license metadata.
+3. Identify licenses with conditions beyond a notice, such as the GPL or LGPL.
+4. Add notices for components that are not Python packages, such as fonts, icons, audio files and manually added DLLs.
 
 ## Limits
 
-- The texts come from package metadata, which can be missing or wrong.
-- Packages loaded at run time by name can be missed.
-- The file is a starting point for your own review, not legal advice. Complying with the license terms is up to you.
+- The license texts are taken from package metadata, which can be missing or incorrect.
+- Packages loaded dynamically at run time may not be included.
+- The generated file is a basis for further review and does not constitute legal advice. Compliance with license terms remains the responsibility of the distributor.
 
 ## Tested
 
-pyi-doctor 2.3.3 on Linux with Python 3.13, `--target win`. The list above comes from that build.
+pyi-doctor 2.3.3 on Linux with Python 3.13, `--target win`. The list above was taken from that build.
 
 ## Related
 
-- [See what is inside a PyInstaller exe](07-inspect-pyinstaller-exe-contents.md)
+- [Inspect the contents of a PyInstaller exe](07-inspect-pyinstaller-exe-contents.md)
 - [All guides](README.md)
 
 ---
 
-<sub>Provided "AS IS" under the MIT License. pyi-doctor is rule-based and may miss problems. Its reports are informational and do not replace your own license review.</sub>
+<sub>Provided "AS IS" under the MIT License. pyi-doctor is rule-based and may miss problems. Its reports are informational and do not replace an independent license review.</sub>

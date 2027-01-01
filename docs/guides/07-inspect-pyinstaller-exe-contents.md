@@ -1,8 +1,8 @@
-# See what is inside a PyInstaller exe without running it
+# Inspect the contents of a PyInstaller exe without running it
 
-Useful when the exe is larger than expected, when a module seems to be missing, or when you want to know what changed between two releases.
+Inspecting an executable helps to determine why it is larger than expected, whether a module is missing and what changed between two releases.
 
-## List the contents
+## Listing the contents
 
 ```bash
 pip install pyi-doctor
@@ -21,11 +21,11 @@ cross.exe
     base_library.zip                            1.2 MB  (1 files)
 ```
 
-It works with single-file exes and with app folders, for example `pyi-doctor inspect dist/portable/MyApp`. The file is only read, not started, so you can look at a Windows exe on Linux or macOS.
+The command accepts single-file executables and application folders, for example `pyi-doctor inspect dist/portable/MyApp`. The file is read but not executed, so Windows executables can also be inspected on Linux and macOS.
 
-## Is a certain module in there?
+## Searching for a module
 
-`--json` prints the result as JSON, which you can search.
+The `--json` option prints the result in JSON format, which can be searched.
 
 Linux or macOS:
 
@@ -39,26 +39,26 @@ Windows (cmd):
 pyi-doctor inspect MyApp.exe --json --no-brief | findstr yaml
 ```
 
-No match means that the module was not found in the module list. See [guide 3](03-pyinstaller-missing-module-error.md) for how to add it.
+If there is no match, the module was not found in the archive. [Guide 3](03-pyinstaller-missing-module-error.md) describes how to add it.
 
-## Make the exe smaller
+## Reducing the size
 
-Look at the `largest` list. If it shows a package your app does not use, such as NumPy or Qt, leave it out:
+If the `largest` list contains a package that the application does not use, such as NumPy or Qt, exclude it:
 
 ```toml
 [tool.pyi-doctor]
 excludes = ["numpy"]
 ```
 
-With plain PyInstaller this is `--exclude-module numpy`. Start the app afterwards, because another package may need the one you removed. Building in a fresh virtual environment with only your app's packages often helps as well.
+The equivalent PyInstaller option is `--exclude-module numpy`. Test the application afterwards, because another package may depend on the excluded one. Building in a clean virtual environment that contains only the required packages can also reduce the size.
 
-## Compare two builds
+## Comparing two builds
 
 ```bash
 pyi-doctor compare old/MyApp.exe new/MyApp.exe
 ```
 
-After adding PyYAML to the example above:
+Example output after PyYAML was added to the application above:
 
 ```
 size: 19.3 MB -> 19.6 MB (+339.3 KB)
@@ -67,16 +67,16 @@ modules added: yaml
 binaries added: _yaml.cp313-win_amd64.pyd
 ```
 
-Run this before a release to notice a dependency update that pulled in something new.
+Comparing builds before a release helps to identify components introduced by dependency updates.
 
 ## Limits
 
-- It reads archives made by PyInstaller 4.x to 6.x. Other layouts are reported as not readable.
-- It lists what is bundled. It does not show your source code, and it does not tell you whether a file is safe.
+- The command reads archives created by PyInstaller 4.x to 6.x. Other layouts are reported as not readable.
+- The command lists bundled components. It does not display source code or determine whether a file is safe.
 
 ## Tested
 
-pyi-doctor 2.3.3 on Linux with Python 3.13. The output above is from a Windows exe built with `--target win`.
+pyi-doctor 2.3.3 on Linux with Python 3.13. The output above was taken from a Windows executable built with `--target win`.
 
 ## Related
 
