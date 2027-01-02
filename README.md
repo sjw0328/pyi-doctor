@@ -13,6 +13,7 @@ By [Juwon Seo](https://github.com/sjw0328) · [Docs](https://sjw0328.github.io/p
 [![Downloads](https://static.pepy.tech/personalized-badge/pyi-doctor?period=total&units=INTERNATIONAL_SYSTEM&left_color=GREY&right_color=BLACK&left_text=downloads)](https://pepy.tech/projects/pyi-doctor)
 [![License: MIT](https://img.shields.io/badge/License-MIT-111111?style=flat-square)](https://github.com/sjw0328/pyi-doctor/blob/main/LICENSE)
 [![MCP server](https://img.shields.io/badge/MCP%20server-Glama-111111?style=flat-square)](https://glama.ai/mcp/servers/sjw0328/pyi-doctor)
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/sjw0328/pyi-doctor)
 
 </div>
 
